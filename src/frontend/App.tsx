@@ -67,7 +67,6 @@ export default function App() {
 
 				<div class="grid grid-cols-1 gap-6 xl:grid-cols-[1.35fr_0.95fr]">
 					<WatchedRootsSection
-						status={status}
 						watchRoots={watchRoots}
 						watchTargets={watchTargets}
 					/>

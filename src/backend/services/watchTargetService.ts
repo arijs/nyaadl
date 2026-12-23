@@ -1,6 +1,6 @@
 import path from 'node:path'
-import type { WatchTarget } from '@shared/types'
-import type { WatchTargetQuery, WatchTargetResponse as WatchTargetPage, WatchTargetRow } from '@shared/api'
+import type { WatchRootStatus, WatchTarget } from '@shared/types'
+import type { WatchRootQuery, WatchRootResponse, WatchTargetQuery, WatchTargetResponse as WatchTargetPage, WatchTargetRow } from '@shared/api'
 
 function normalizeQuery(value: string | undefined): string {
 	return value?.trim().toLowerCase() ?? ''
@@ -35,6 +35,30 @@ export function countTargetsByRoot(targets: WatchTarget[], roots: string[]): Map
 		}
 	}
 	return counts
+}
+
+export function buildWatchRootPage(statuses: WatchRootStatus[], targets: WatchTarget[], query: WatchRootQuery = {}): WatchRootResponse {
+	const pageSize = Math.max(1, Math.floor(query.pageSize ?? 10))
+	const searchQuery = normalizeQuery(query.query)
+	const isAvailable = (status: WatchRootStatus) => status.exists && status.isDirectory
+	const found = statuses.filter((status) => status.path.toLowerCase().includes(searchQuery))
+	const available = found.filter(isAvailable)
+	const missing = found.filter((status) => !isAvailable(status))
+	const filtered = query.statusFilter === 'available' ? available : query.statusFilter === 'missing' ? missing : found
+	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+	const currentPage = Math.min(Math.max(1, Math.floor(query.page ?? 1)), totalPages)
+	const start = (currentPage - 1) * pageSize
+	const targetCounts = countTargetsByRoot(targets, statuses.map((status) => status.path))
+	return {
+		items: filtered.slice(start, start + pageSize).map((status) => ({ ...status, watchTargetsCount: targetCounts.get(status.path) ?? 0 })),
+		currentPage,
+		pageSize,
+		totalItems: filtered.length,
+		totalPages,
+		statusCounts: { all: found.length, available: available.length, missing: missing.length },
+		totalRoots: statuses.length,
+		missingRoots: statuses.filter((status) => !isAvailable(status)).length,
+	}
 }
 
 function toRow(target: WatchTarget, findRoot: (folderPath: string) => string | undefined): WatchTargetRow {

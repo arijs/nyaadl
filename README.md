@@ -83,6 +83,7 @@ You can add or remove watched roots from the dashboard or through the backend AP
 
 - `GET /api/watchlist/folders`
 - `POST /api/watchlist/folders` with `{ "folderPath": "Q:\\Your Season Folder" }`
+- `POST /api/watchlist/roots` with `{ "page": 1, "query": "spring", "statusFilter": "all" }`: one page of watched roots with their status and watch target count; `statusFilter` is `all`, `available` or `missing`
 - `DELETE /api/watchlist/folders` with `{ "folderPath": "Q:\\Your Season Folder" }`
 - `DELETE /api/watchlist/targets` with `{ "folderPath": "Q:\\Your Season Folder\\Series [720p]" }`, only for a folder watched on its own
 
@@ -295,8 +296,9 @@ Visible items:
 - input box for a root path such as `Q:\2026.2 PRIMAVERA`
 - `Add folder`
 - `Reload roots`: reloads configured roots and rebuilds watch targets discovered inside them.
+- filter by path and by status (available or missing), and pagination controls
 - per-root status cards showing the folder path, whether the path exists and is a directory, an `OK` or `Missing` badge, and a `Remove` action
-- warning banner when one or more roots are missing or invalid
+- warning banner when one or more roots are missing or invalid, with a button that lists only them
 
 The section also contains the `Watch targets` list, which shows the normalized per-series folders discovered inside the watched roots.
 

@@ -278,6 +278,28 @@ export interface WatchTargetResponse {
 	rootOptions: string[]
 }
 
+export type WatchRootStatusFilter = 'all' | 'available' | 'missing'
+
+export interface WatchRootQuery {
+	page?: number
+	pageSize?: number
+	query?: string
+	statusFilter?: WatchRootStatusFilter
+}
+
+export interface WatchRootResponse {
+	items: WatchRootStatus[]
+	currentPage: number
+	pageSize: number
+	totalItems: number
+	totalPages: number
+	// Roots that match the search, by status.
+	statusCounts: Record<WatchRootStatusFilter, number>
+	// All the configured roots, whatever the filters.
+	totalRoots: number
+	missingRoots: number
+}
+
 export type WatchTargetListResponse = ApiEnvelope<WatchTargetResponse>
 
 export interface BlacklistQuery {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { test } from 'node:test'
 import type { WatchTarget } from '@shared/types'
-import { buildWatchTargetPage, countTargetsByRoot, getRootMatch } from './watchTargetService.js'
+import { buildWatchRootPage, buildWatchTargetPage, countTargetsByRoot, getRootMatch } from './watchTargetService.js'
 
 function target(overrides: Partial<WatchTarget> & Pick<WatchTarget, 'folderName' | 'folderPath' | 'seriesKey' | 'resolution' | 'normalizedKey'>): WatchTarget {
 	return {
@@ -68,4 +68,27 @@ test('countTargetsByRoot counts the targets directly under each root', () => {
 		at(path.resolve('/Alone/Qux')),
 	], [season, nested, path.resolve('/Empty')])
 	assert.deepEqual([...counts.values()], [2, 1, 0])
+})
+
+test('buildWatchRootPage filters by path and status, counts and paginates', () => {
+	const root = (name: string, exists = true, isDirectory = exists) => ({ path: path.resolve(`/${name}`), exists, isDirectory, watchTargetsCount: 0 })
+	const statuses = [root('2022.1 Inverno'), root('2022.2 Primavera'), root('2022.3 Verao', false), root('2023.1 Inverno'), root('2023.2 Primavera', true, false)]
+	const targets = [target({ folderName: 'Foo', folderPath: path.resolve('/2023.1 Inverno/Foo'), seriesKey: 'foo', resolution: '720p', normalizedKey: 'foo::720p' })]
+	const names = (page: ReturnType<typeof buildWatchRootPage>) => page.items.map((item) => path.basename(item.path))
+
+	const second = buildWatchRootPage(statuses, targets, { page: 2, pageSize: 3 })
+	assert.deepEqual(names(second), ['2023.1 Inverno', '2023.2 Primavera'])
+	assert.equal(second.items[0]?.watchTargetsCount, 1)
+	assert.deepEqual([second.currentPage, second.totalPages, second.totalItems], [2, 2, 5])
+	// A page past the end answers with the last one.
+	assert.equal(buildWatchRootPage(statuses, targets, { page: Number.MAX_SAFE_INTEGER, pageSize: 3 }).currentPage, 2)
+
+	const search = buildWatchRootPage(statuses, targets, { query: ' PRIMAVERA ', statusFilter: 'available' })
+	assert.deepEqual(names(search), ['2022.2 Primavera'])
+	assert.deepEqual(search.statusCounts, { all: 2, available: 1, missing: 1 })
+	assert.deepEqual([search.totalRoots, search.missingRoots], [5, 2])
+
+	assert.deepEqual(names(buildWatchRootPage(statuses, targets, { statusFilter: 'missing' })), ['2022.3 Verao', '2023.2 Primavera'])
+	const none = buildWatchRootPage(statuses, targets, { query: 'nothing' })
+	assert.deepEqual([none.items.length, none.currentPage, none.totalPages, none.totalRoots], [0, 1, 1, 5])
 })

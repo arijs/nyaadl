@@ -1,6 +1,5 @@
 import { createEffect, createSignal, For, Show } from 'solid-js'
-import type { Accessor } from 'solid-js'
-import type { StatusResponse } from '../../../shared/api'
+import type { WatchRootStatusFilter } from '../../../shared/api'
 import type { useWatchRoots } from '../../hooks/useWatchRoots'
 import type { useWatchTargets } from '../../hooks/useWatchTargets'
 import ActionButton from '../ui/ActionButton'
@@ -10,16 +9,18 @@ import DetailsCrawlerPanel from '../ui/DetailsCrawlerPanel'
 import QbittorrentImportPanel from '../ui/QbittorrentImportPanel'
 
 interface WatchedRootsSectionProps {
-	status: Accessor<StatusResponse | undefined>
 	watchRoots: ReturnType<typeof useWatchRoots>
 	watchTargets: ReturnType<typeof useWatchTargets>
 }
+
+const rootStatusLabels: Record<WatchRootStatusFilter, string> = { all: 'All roots', available: 'Available', missing: 'Missing' }
 
 interface RowExpanded {
 	[key: string]: boolean
 }
 
 export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
+	const roots = () => props.watchRoots.rootsPage()
 	const [watchedRootsCollapsed, setWatchedRootsCollapsed] = createSignal(true)
 	const [watchedRootsCollapseInitialized, setWatchedRootsCollapseInitialized] = createSignal(false)
 	const [watchTargetsCollapsed, setWatchTargetsCollapsed] = createSignal(true)
@@ -38,11 +39,11 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 	)
 
 	createEffect(() => {
-		const statuses = props.status()?.data.status.watchRootStatuses
-		if (!statuses || watchedRootsCollapseInitialized()) {
+		const totalRoots = roots()?.totalRoots
+		if (totalRoots === undefined || watchedRootsCollapseInitialized()) {
 			return
 		}
-		setWatchedRootsCollapsed(statuses.length > 0)
+		setWatchedRootsCollapsed(totalRoots > 0)
 		setWatchedRootsCollapseInitialized(true)
 	})
 
@@ -51,7 +52,7 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 			<div class="flex items-center justify-between gap-4">
 				<div>
 					<h2 class="text-lg font-semibold text-white">
-						Watched roots{watchedRootsCollapsed() ? ` (${(props.status()?.data.status.watchRootStatuses ?? []).length})` : ''}
+						Watched roots{watchedRootsCollapsed() ? ` (${roots()?.totalRoots ?? 0})` : ''}
 					</h2>
 					<Show when={!watchedRootsCollapsed()}>
 						<p class="mt-1 text-sm text-slate-400">Manage watched folders here. The config starts empty and can be edited at any time.</p>
@@ -83,9 +84,46 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 				<Show when={props.watchRoots.rootMessage()}>
 					<p class="text-sm text-rose-300">{props.watchRoots.rootMessage()}</p>
 				</Show>
+				<Show when={roots()?.totalRoots} fallback={<EmptyState title="No watched roots configured" description="Add a folder above to start building watch targets." />}>
+				<Show when={roots()?.missingRoots}>
+					{(missing) => (
+						<div class="flex items-center justify-between gap-3 rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
+							<p class="font-medium">{missing()} watched root{missing() === 1 ? ' needs' : 's need'} attention.</p>
+							<ActionButton label="Show" onClick={() => props.watchRoots.filterRoots('', 'missing')} compact />
+						</div>
+					)}
+				</Show>
+				<div class="flex flex-col gap-2 sm:flex-row">
+					<input
+						type="text"
+						value={props.watchRoots.rootsQuery()}
+						onInput={(event) => props.watchRoots.filterRoots(event.currentTarget.value, props.watchRoots.statusFilter())}
+						placeholder="Filter by path"
+						aria-label="Filter roots by path"
+						class="min-w-0 flex-1 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-amber-300/40"
+					/>
+					<select
+						value={props.watchRoots.statusFilter()}
+						onChange={(event) => props.watchRoots.filterRoots(props.watchRoots.rootsQuery(), event.currentTarget.value as WatchRootStatusFilter)}
+						aria-label="Filter roots by status"
+						class="appearance-none rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-100 outline-none transition focus:border-amber-300/40"
+					>
+						<For each={Object.keys(rootStatusLabels) as WatchRootStatusFilter[]}>
+							{(status) => (
+								<option class="bg-slate-950 text-slate-100" value={status}>
+									{`${rootStatusLabels[status]} (${roots()?.statusCounts[status] ?? 0})`}
+								</option>
+							)}
+						</For>
+					</select>
+				</div>
+				<div class="flex items-center justify-between gap-3 text-xs text-slate-400">
+					<p>Showing {roots()?.items.length ?? 0} of {roots()?.totalItems ?? 0} filtered</p>
+					<p>Page {roots()?.currentPage ?? 1} of {roots()?.totalPages ?? 1}</p>
+				</div>
 				<div class="space-y-2">
-					<Show when={(props.status()?.data.status.watchRootStatuses ?? []).length} fallback={<EmptyState title="No watched roots configured" description="Add a folder above to start building watch targets." />}>
-						<For each={props.status()?.data.status.watchRootStatuses ?? []}>
+					<Show when={roots()?.totalItems} fallback={<EmptyState title="No watched roots match the current filters" description="Try clearing the search or selecting another status." />}>
+						<For each={roots()?.items ?? []}>
 							{(root) => (
 								<div class={root.exists && root.isDirectory ? 'group rounded-2xl border border-emerald-400/15 bg-emerald-400/5 px-4 py-3' : 'group rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-3'}>
 									<div class="flex items-center justify-between gap-4">
@@ -118,14 +156,13 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 								</div>
 							)}
 						</For>
-					</Show>
-					<Show when={(props.status()?.data.status.watchRootStatuses ?? []).some((root) => !root.exists || !root.isDirectory)}>
-						<div class="rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
-							<p class="font-medium">One or more watched roots need attention.</p>
-							<p class="mt-1 text-rose-200/80">Missing or invalid folders will be flagged below.</p>
+						<div class="flex flex-wrap justify-end gap-2">
+							<ActionButton label="Previous" onClick={() => props.watchRoots.goToRootsPage((roots()?.currentPage ?? 1) - 1)} compact disabled={(roots()?.currentPage ?? 1) <= 1} />
+							<ActionButton label="Next" onClick={() => props.watchRoots.goToRootsPage((roots()?.currentPage ?? 1) + 1)} compact disabled={(roots()?.currentPage ?? 1) >= (roots()?.totalPages ?? 1)} />
 						</div>
 					</Show>
 				</div>
+				</Show>
 			</div>
 			</Show>
 			{/* Watch targets stay outside the roots' collapse: they expand on their own. */}

@@ -101,7 +101,6 @@ export interface AppStatus {
 	qbittorrentFailureCount: number
 	nextPages: number[]
 	lastProcessed?: LastProcessed
-	watchRootStatuses?: WatchRootStatus[]
 }
 
 export interface EraiRawsStatus {

@@ -27,7 +27,7 @@ import { buildSkippedDecisions, forgetDecisions, listDecisionTorrentIds, listPen
 import { buildTorrentHistoryPage } from './services/torrentHistoryService'
 import { buildBlacklistKey, buildBlacklistPage, parseBlacklistEntry, sanitizeBlacklistTags } from './services/blacklistService'
 import { buildTorrentMatchResult, isTorrentBlacklisted } from './services/matchingService'
-import { buildWatchTargetPage, countTargetsByRoot } from './services/watchTargetService'
+import { buildWatchRootPage, buildWatchTargetPage } from './services/watchTargetService'
 import { attachQbittorrentTorrents, listWatchTargetFiles } from './services/watchTargetFilesService'
 import { getDetailsCrawlerStatus, startDetailsCrawler, stopDetailsCrawler } from './services/detailsCrawlerService'
 import { moveQueue } from './services/moveQueueService'
@@ -41,7 +41,7 @@ import {
 	initQbittorrentIndex,
 	rebuildQbittorrentIndex,
 } from './services/qbittorrentIndexService'
-import type { BlacklistAddRequest, MoveListRequest, QbittorrentImportCandidatesQuery, QbittorrentImportRequest, WatchTargetFilesResponse } from '@shared/api'
+import type { BlacklistAddRequest, MoveListRequest, QbittorrentImportCandidatesQuery, QbittorrentImportRequest, WatchRootQuery, WatchTargetFilesResponse } from '@shared/api'
 import type { ReleaseTags } from '@shared/releaseTitle'
 import { countMatchingLocalFiles, analyzeFingerprintCombos } from './services/localLibraryService'
 import {
@@ -69,7 +69,7 @@ import {
 	sanitizeInternalNames,
 	submitDownloadedTorrent,
 } from './services/decisionWorkflowService'
-import type { AppStatus, BlacklistEntry, DecisionRecord, LastProcessed, PendingItem, QbittorrentFailureItem, TorrentDetailsPayload, TorrentFilter,TorrentItem, WatchRootStatus, WatchTarget } from '@shared/types'
+import type { AppStatus, BlacklistEntry, DecisionRecord, LastProcessed, PendingItem, QbittorrentFailureItem, TorrentDetailsPayload, TorrentFilter,TorrentItem, WatchTarget } from '@shared/types'
 
 const serverPort = 8900
 
@@ -131,11 +131,6 @@ function listFailedQbittorrentIds(): Set<string> {
 	return new Set(qbittorrentFailuresState.map((item) => item.torrentId))
 }
 
-function buildWatchRootStatusesWithCounts(): WatchRootStatus[] {
-	const counts = countTargetsByRoot(watchTargetsState, watchRootStatusesState.map((status) => status.path))
-	return watchRootStatusesState.map((status) => ({ ...status, watchTargetsCount: counts.get(status.path) ?? 0 }))
-}
-
 function buildStatus(): AppStatus {
 	const plan = determineScrapePages(lastProcessedState)
 	return {
@@ -148,7 +143,6 @@ function buildStatus(): AppStatus {
 		qbittorrentFailureCount: qbittorrentFailuresState.length,
 		nextPages: plan.pages,
 		lastProcessed: lastProcessedState,
-		watchRootStatuses: buildWatchRootStatusesWithCounts(),
 	}
 }
 
@@ -371,7 +365,6 @@ async function main(): Promise<void> {
 	})
 
 	app.get('/api/status', async () => {
-		await refreshWatchRoots()
 		return {
 			success: true,
 			data: {
@@ -640,6 +633,12 @@ async function main(): Promise<void> {
 			throw conflict('Transfer not found, or already in progress')
 		}
 		return { success: true, data: moveQueue.status }
+	})
+	app.post('/api/watchlist/roots', async (event) => {
+		const body = await readBody<WatchRootQuery>(event).catch(() => undefined)
+		// Reads the config and the disks again: a folder may have come or gone since the last request.
+		await refreshWatchRoots()
+		return { success: true, data: buildWatchRootPage(watchRootStatusesState, watchTargetsState, body) }
 	})
 	app.post('/api/watchlist/targets', async (event) => {
 		const body = await readBody<{

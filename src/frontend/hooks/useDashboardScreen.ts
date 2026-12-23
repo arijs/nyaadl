@@ -33,15 +33,16 @@ export function useDashboardScreen() {
 	const watchTargets = useWatchTargets()
 	const torrentHistoryFilter = useTorrentHistoryFilter()
 	const blacklistManager = useBlacklistManager({ refetch })
-	const refreshAll = async () => {
+	const refreshAll = async (): Promise<void> => {
 		await Promise.all([
 			Promise.resolve(refetch()),
 			Promise.resolve(refetchBootstrap()),
+			Promise.resolve(watchRoots.refetchRoots()),
 			Promise.resolve(watchTargets.refetch()),
 			Promise.resolve(torrentHistoryFilter.refetch()),
 		])
 	}
-	const watchRoots = useWatchRoots({ refetch, refetchAll: refreshAll })
+	const watchRoots = useWatchRoots({ refetchAll: refreshAll })
 	const dashboardActions = useDashboardActions({ refetch: refreshAll })
 	const bootstrapWorkflow = useBootstrapWorkflow({
 		bootstrap,
