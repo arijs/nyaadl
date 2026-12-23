@@ -62,16 +62,7 @@ export function buildWatchRootPage(statuses: WatchRootStatus[], targets: WatchTa
 }
 
 function toRow(target: WatchTarget, findRoot: (folderPath: string) => string | undefined): WatchTargetRow {
-	const rootPath = findRoot(target.folderPath)
-	if (!rootPath && target.standalone) {
-		const parentPath = path.dirname(target.folderPath)
-		return { target, rootName: path.basename(parentPath) || parentPath }
-	}
-	return {
-		target,
-		rootPath,
-		rootName: rootPath ? path.basename(rootPath) || rootPath : 'Unknown root',
-	}
+	return { target, rootPath: findRoot(target.folderPath) ?? path.dirname(target.folderPath) }
 }
 
 export function buildWatchTargetPage(targets: WatchTarget[], roots: string[], query: WatchTargetQuery = {}): WatchTargetPage {
@@ -85,21 +76,21 @@ export function buildWatchTargetPage(targets: WatchTarget[], roots: string[], qu
 		if (!searchQuery) {
 			return true
 		}
-		const haystack = `${row.target.folderName} ${row.target.normalizedKey} ${row.rootName}`.toLowerCase()
+		const haystack = `${row.target.folderName} ${row.target.normalizedKey} ${row.rootPath}`.toLowerCase()
 		return haystack.includes(searchQuery)
 	})
 	const rootFiltered = selectedRoot === 'all'
 		? searchFiltered
-		: searchFiltered.filter((row) => row.rootName === selectedRoot)
+		: searchFiltered.filter((row) => row.rootPath === selectedRoot)
 	const filtered = selectedResolution === 'all'
 		? rootFiltered
 		: rootFiltered.filter((row) => row.target.resolution === selectedResolution)
 
 	const rootCounts = searchFiltered.reduce<Record<string, number>>((acc, row) => {
-		acc[row.rootName] = (acc[row.rootName] ?? 0) + 1
+		acc[row.rootPath] = (acc[row.rootPath] ?? 0) + 1
 		return acc
 	}, {})
-	const rootOptions = ['all', ...Array.from(new Set(searchFiltered.map((row) => row.rootName))).sort((left, right) => left.localeCompare(right))]
+	const rootOptions = ['all', ...Array.from(new Set(searchFiltered.map((row) => row.rootPath))).sort((left, right) => left.localeCompare(right))]
 	const resolutionCounts = rootFiltered.reduce<Record<string, number>>((acc, row) => {
 		acc[row.target.resolution] = (acc[row.target.resolution] ?? 0) + 1
 		return acc

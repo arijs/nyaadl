@@ -85,8 +85,8 @@ export default function WatchTargetFileList(props: WatchTargetFileListProps) {
 							<div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
 								<span>
 									{index().torrents === 0
-										? 'The qBittorrent index is not built yet.'
-										: `${unmatchedCount()} file(s) not in the qBittorrent index (${index().torrents} torrents, full load ${index().fullSyncAt?.slice(0, 10) ?? 'n/a'}).`}
+										? 'The qBittorrent torrent list was not loaded yet, so these files can\'t be matched to a torrent.'
+										: `${unmatchedCount()} file(s) without a known torrent. New torrents are found automatically: reload the list only if you moved or renamed torrents in qBittorrent (last loaded ${index().fullSyncAt?.slice(0, 10) ?? 'n/a'}).`}
 								</span>
 								<button
 									type="button"
@@ -94,7 +94,7 @@ export default function WatchTargetFileList(props: WatchTargetFileListProps) {
 									class="rounded-full border border-violet-300/30 bg-violet-300/10 px-2 py-0.5 text-violet-100 transition hover:border-violet-300/60 disabled:opacity-50"
 									onClick={() => void rebuildIndex()}
 								>
-									{rebuilding() ? 'Loading the whole qBittorrent list…' : index().torrents === 0 ? 'Build qBittorrent index' : 'Rebuild qBittorrent index'}
+									{rebuilding() ? 'Loading the whole qBittorrent list…' : index().torrents === 0 ? 'Load torrent list' : 'Reload torrent list'}
 								</button>
 								<Show when={rebuildError()}>{(error) => <span class="text-rose-300">{error()}</span>}</Show>
 							</div>

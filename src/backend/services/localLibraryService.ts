@@ -161,6 +161,7 @@ export interface FingerprintComboBreakdown {
 	source?: string
 	episodeTag?: string
 	isMultisub: boolean
+	fileCount: number
 	count: number
 	minEpisode?: string
 	maxEpisode?: string
@@ -176,19 +177,38 @@ function extractEpisodeNumber(value: string): number | undefined {
 	return Number.isNaN(parsed) ? undefined : parsed
 }
 
+// Openings, specials and the like have their own numbering.
+const reExtra = /\b(?:NC)?(?:OP|ED)\s?\d*(?:v\d+)?\b|\b(?:SP|OVA|OAD|ONA|PV|CM|Menu|Opening|Ending|Special|Extra)s?\s?\d*\b/i
+
+// Episode in names that extractReleaseFingerprint doesn't read: "Title 01 [BD]", "Title_-_01_[DVD]", "Title Ep01".
+// Only to count files on screen: too loose to decide whether a torrent was already downloaded.
+function guessEpisode(fileName: string): string | undefined {
+	const title = path.parse(fileName).name.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/_/g, ' ').trim()
+	if (reExtra.test(title)) {
+		return undefined
+	}
+	const match = reEpisode.exec(title) ?? /\b(?:ep|episode)[\s.]*(\d{1,3}(?:v\d+)?)\b/i.exec(title) ?? /[\s-](\d{1,3}(?:v\d+)?)$/.exec(title)
+	return match?.[1] ?? match?.[2]
+}
+
 export async function analyzeFingerprintCombos(target: WatchTarget): Promise<FingerprintComboBreakdown[]> {
-	const comboMap = new Map<string, { episodes: Set<string>; fingerprint: ReleaseFingerprint }>()
+	const comboMap = new Map<string, { names: string[]; episodes: Set<string>; fingerprint: ReleaseFingerprint }>()
 
 	for (const name of await listMatchingVideoFiles(target)) {
 		const fingerprint = extractReleaseFingerprint(name)
 		const comboKey = buildFingerprintComboKey(fingerprint)
-		const episodes = comboMap.get(comboKey)?.episodes ?? new Set<string>()
-
+		const combo = comboMap.get(comboKey) ?? { names: [], episodes: new Set<string>(), fingerprint }
+		combo.names.push(name)
 		if (fingerprint.episode) {
-			episodes.add(fingerprint.episode)
+			combo.episodes.add(fingerprint.episode)
 		}
-
-		comboMap.set(comboKey, { episodes, fingerprint })
+		comboMap.set(comboKey, combo)
+	}
+	for (const { names, episodes } of comboMap.values()) {
+		// A lone file is usually a movie, where the number is part of the title.
+		if (episodes.size === 0 && names.length > 1) {
+			names.map(guessEpisode).forEach((episode) => episode && episodes.add(episode))
+		}
 	}
 
 	return Array.from(comboMap, ([key, item]) => {
@@ -211,6 +231,7 @@ export async function analyzeFingerprintCombos(target: WatchTarget): Promise<Fin
 			source: item.fingerprint.source,
 			episodeTag: item.fingerprint.episodeTag,
 			isMultisub: item.fingerprint.isMultisub,
+			fileCount: item.names.length,
 			count: item.episodes.size,
 			minEpisode,
 			maxEpisode,

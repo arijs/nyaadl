@@ -1,5 +1,5 @@
 import { createEffect, createSignal, For, Show } from 'solid-js'
-import type { WatchRootStatusFilter } from '../../../shared/api'
+import type { FingerprintComboBreakdown, WatchRootStatusFilter } from '../../../shared/api'
 import type { useWatchRoots } from '../../hooks/useWatchRoots'
 import type { useWatchTargets } from '../../hooks/useWatchTargets'
 import ActionButton from '../ui/ActionButton'
@@ -14,6 +14,12 @@ interface WatchedRootsSectionProps {
 }
 
 const rootStatusLabels: Record<WatchRootStatusFilter, string> = { all: 'All roots', available: 'Available', missing: 'Missing' }
+
+// "25 files · 25 eps (1–25)"; without the episodes when the file names don't tell them.
+function describeFiles(combo: FingerprintComboBreakdown): string {
+	const files = `${combo.fileCount} file${combo.fileCount === 1 ? '' : 's'}`
+	return combo.count > 0 ? `${files} · ${combo.count} ep${combo.count === 1 ? '' : 's'} (${combo.minEpisode}–${combo.maxEpisode})` : files
+}
 
 interface RowExpanded {
 	[key: string]: boolean
@@ -198,7 +204,7 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 						<select
 							value={props.watchTargets.rootFilter()}
 							onChange={(event) => props.watchTargets.setRootFilter(event.currentTarget.value)}
-							class="flex-1 appearance-none rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-100 outline-none transition focus:border-amber-300/40"
+							class="min-w-0 flex-1 appearance-none rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-100 outline-none transition focus:border-amber-300/40"
 						>
 							<For each={props.watchTargets.rootOptions()}>
 								{(root) => (
@@ -213,7 +219,7 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 						<select
 							value={props.watchTargets.resolutionFilter()}
 							onChange={(event) => props.watchTargets.setResolutionFilter(event.currentTarget.value)}
-							class="flex-1 appearance-none rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-100 outline-none transition focus:border-amber-300/40"
+							class="min-w-0 flex-1 appearance-none rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-100 outline-none transition focus:border-amber-300/40"
 						>
 							<For each={props.watchTargets.resolutionOptions()}>
 								{(resolution) => (
@@ -257,12 +263,12 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 											<Show when={(row.fingerprintCombos?.length ?? 0) === 1}>
 												<div class="mt-1 space-y-1 text-xs text-slate-300">
 													<p>
-														<span class="text-slate-500">{row.rootName}</span>
+														<span class="text-slate-500">{row.rootPath}</span>
 														<span class="text-slate-400">{' / '}</span>
 														<Show when={row.fingerprintCombos?.[0]}>
 															{(combo) => (
 																<span class="text-slate-300">
-																	{combo().source ?? 'no-source'} {combo().episodeTag ? `/ ${combo().episodeTag}` : ''} / {combo().isMultisub ? 'multisub' : 'mono'} · {combo().count} ep{combo().count !== 1 ? 's' : ''} {combo().minEpisode && combo().maxEpisode ? `(${combo().minEpisode}–${combo().maxEpisode})` : ''}
+																	{combo().source ?? 'no-source'} {combo().episodeTag ? `/ ${combo().episodeTag}` : ''} / {combo().isMultisub ? 'multisub' : 'mono'} · {describeFiles(combo())}
 																	{filesButton(`${rowKey}|${combo().key}`)}
 																</span>
 															)}
@@ -289,7 +295,7 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 											</Show>
 											<Show when={(row.fingerprintCombos?.length ?? 0) !== 1}>
 												<div class="mt-1 space-y-1 text-xs">
-													<span class="text-slate-500">{row.rootName}</span>
+													<span class="text-slate-500">{row.rootPath}</span>
 													<span class="text-slate-400">{' / '}{row.matchingFilesCount ?? 0} files</span>
 													<Show when={(row.fingerprintCombos?.length ?? 0) > 1}>
 														<span class="text-slate-400">{' · '}{row.fingerprintCombos?.length ?? 0} combos</span>
@@ -306,7 +312,7 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 																	{filesButton(`${rowKey}|${combo.key}`)}
 																</div>
 																<div class="text-slate-400">
-																	{combo.count} episode{combo.count !== 1 ? 's' : ''} {combo.minEpisode && combo.maxEpisode ? `(${combo.minEpisode}–${combo.maxEpisode})` : ''}
+																	{describeFiles(combo)}
 																</div>
 																<Show when={(combo.missingEpisodes?.length ?? 0) > 0}>
 																	<div class="mt-1 flex items-center gap-2 text-rose-300">

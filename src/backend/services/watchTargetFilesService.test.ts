@@ -6,6 +6,7 @@ import path from 'node:path'
 import type { WatchTargetFile } from '@shared/api'
 import type { DecisionRecord, TorrentItem, WatchTarget } from '@shared/types'
 import { analyzeFingerprintCombos } from './localLibraryService'
+import { buildMatchCandidates } from './normalizeService'
 import type { IndexedTorrent } from './qbittorrentIndexService'
 import { attachQbittorrentTorrents, buildLocalFileTorrentIndex, listWatchTargetFiles, type QbittorrentLookup } from './watchTargetFilesService'
 
@@ -105,4 +106,33 @@ test('attachQbittorrentTorrents drops a torrent qBittorrent no longer has', asyn
 	const files = filesForAttach()
 	await attachQbittorrentTorrents(files, 'Q:\\target', lookup({ fetchLive: async () => new Map() }))
 	assert.equal(files[1]?.qbittorrent, undefined)
+})
+
+test('attachQbittorrentTorrents finds the batch whose content is the target folder', async () => {
+	const files = filesForAttach()
+	const batch: IndexedTorrent = { hash: 'b1', contentPath: 'Q:\\target', name: 'Batch', nyaaTorrentId: '826022', addedOn: 1, size: 5 }
+	const fake = lookup({
+		findByPath: (filePath) => [indexedHidive01, batch].find((torrent) => torrent.contentPath === filePath),
+		fetchLive: async (hashes) => new Map(hashes.map((hash) => [hash, { hash, name: hash, live: true, sizeBytes: 5 }])),
+	})
+	await attachQbittorrentTorrents(files, 'Q:\\target', fake)
+	// The file's own torrent wins over the batch, and nothing is left to look for in qBittorrent.
+	assert.deepEqual(files.map((file) => file.qbittorrent?.hash), [undefined, 'h1', 'b1'])
+	assert.deepEqual(fake.calls, [])
+})
+
+test('analyzeFingerprintCombos counts files and reads episodes from other naming styles', async () => {
+	const analyze = async (names: string[]) => {
+		const folderPath = await mkdtemp(path.join(os.tmpdir(), 'nyaadl-target-'))
+		for (const name of names) {
+			await writeFile(path.join(folderPath, name), 'x')
+		}
+		const target: WatchTarget = { folderName: 'Foo', folderPath, seriesKey: 'foo', resolution: '720p', normalizedKey: 'foo::720p', matchCandidates: names.flatMap((name) => buildMatchCandidates(name, [name])) }
+		return (await analyzeFingerprintCombos(target)).map((combo) => [combo.fileCount, combo.count, combo.minEpisode, combo.maxEpisode])
+	}
+	assert.deepEqual(await analyze(["[-__-'] Foo 01 [BD 720p FLAC] [2418A016].mkv", "[-__-'] Foo 02 [BD 720p FLAC] [3D8E311E].mkv"]), [[2, 2, '1', '2']])
+	assert.deepEqual(await analyze(['[X]_Foo_-_01_[DVD][C4BCBD93].mkv', '[X]_Foo_-_02_[DVD][6F8F490D].mkv', '[X]_Foo_-_NCOP_-_11_[DVD][E0571F7F].mkv']), [[3, 2, '1', '2']])
+	assert.deepEqual(await analyze(['[X]_Foo_Ep01v2_(78A9E8AC).mkv', '[X]_Foo_Ep02_(78A9E8AD).mkv']), [[2, 2, '1', '2']])
+	// A movie: the number belongs to the title.
+	assert.deepEqual(await analyze(['[X] Foo Movie 2 [BD 720p].mkv']), [[1, 0, undefined, undefined]])
 })

@@ -304,11 +304,15 @@ The section also contains the `Watch targets` list, which shows the normalized p
 
 For watch targets, the UI shows:
 
-- filter by folder, key, or root
+- filter by folder, key, or root path
+- root filter, by full path (roots on different disks may have the same name)
 - resolution filter
 - total and filtered counts
 - pagination
-- each target folder name, normalized key, root name, and resolution badge
+- each target folder name, full root path, and resolution badge
+- how many files each release has, and their episodes when the file names tell them
+- `Files`: the local files, each with the torrent it came from (decision history first, then qBittorrent; a batch is recognized by its folder)
+- `Reload torrent list`, only when some file has no known torrent. New torrents are found automatically, so it is only useful after moving or renaming torrents in qBittorrent
 - `Stop watching`, only on folders watched on their own (see below)
 
 #### Import from qBittorrent

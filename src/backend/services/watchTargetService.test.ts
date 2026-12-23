@@ -36,15 +36,15 @@ test('buildWatchTargetPage filters, counts, and paginates watch targets in the b
 	assert.deepEqual(page.resolutionOptions, ['all', '1080p', '720p'])
 	assert.equal(page.items.length, 1)
 	assert.equal(page.items[0]?.target.folderName, 'Alpha')
-	assert.equal(page.items[0]?.rootName, 'Q:/')
+	assert.equal(page.items[0]?.rootPath, 'Q:/')
 })
 
-test('buildWatchTargetPage names the root of a standalone target after its parent folder', () => {
+test('buildWatchTargetPage gives the parent folder as the root of a standalone target', () => {
 	const page = buildWatchTargetPage([
 		{ ...target({ folderName: 'Foo', folderPath: path.resolve('/Season/Foo'), seriesKey: 'foo', resolution: '720p', normalizedKey: 'foo::720p' }), standalone: true },
 		{ ...target({ folderName: 'Bar', folderPath: path.resolve('/Bar'), seriesKey: 'bar', resolution: '720p', normalizedKey: 'bar::720p' }), standalone: true },
 	], [])
-	assert.deepEqual(page.items.map((row) => row.rootName), ['Season', path.resolve('/')])
+	assert.deepEqual(page.items.map((row) => row.rootPath), [path.resolve('/Season'), path.resolve('/')])
 })
 
 test('getRootMatch finds the deepest root and does not mistake a sibling with the same prefix for it', () => {
@@ -91,4 +91,14 @@ test('buildWatchRootPage filters by path and status, counts and paginates', () =
 	assert.deepEqual(names(buildWatchRootPage(statuses, targets, { statusFilter: 'missing' })), ['2022.3 Verao', '2023.2 Primavera'])
 	const none = buildWatchRootPage(statuses, targets, { query: 'nothing' })
 	assert.deepEqual([none.items.length, none.currentPage, none.totalPages, none.totalRoots], [0, 1, 1, 5])
+})
+
+test('buildWatchTargetPage tells apart roots with the same name in different places', () => {
+	const roots = [path.resolve('/disk1/2022.3 Verao'), path.resolve('/disk2/2022.3 Verao')]
+	const targets = roots.map((root, index) => target({ folderName: `Foo ${index}`, folderPath: path.join(root, `Foo ${index}`), seriesKey: 'foo', resolution: '720p', normalizedKey: 'foo::720p' }))
+	const all = buildWatchTargetPage(targets, roots)
+	assert.deepEqual(all.rootOptions, ['all', ...roots])
+	assert.deepEqual(all.rootCounts, { [roots[0]!]: 1, [roots[1]!]: 1 })
+	assert.deepEqual(buildWatchTargetPage(targets, roots, { rootFilter: roots[1] }).items.map((row) => row.target.folderName), ['Foo 1'])
+	assert.deepEqual(buildWatchTargetPage(targets, roots, { query: 'disk1' }).items.map((row) => row.target.folderName), ['Foo 0'])
 })

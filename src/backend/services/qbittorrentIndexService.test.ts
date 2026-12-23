@@ -10,6 +10,7 @@ import {
 	fetchNewTorrents,
 	findIndexedTorrentByPath,
 	loadQbittorrentIndex,
+	removeTorrent,
 	saveQbittorrentIndex,
 	toIndexedTorrent,
 	upsertTorrent,
@@ -91,4 +92,15 @@ test('applyLiveTorrents removes torrents qBittorrent no longer returns and recor
 	assert.equal(index.torrents.has('gone'), false)
 	assert.equal(findIndexedTorrentByPath(index, 'Q:\\b\\moved.mkv')?.hash, 'moved')
 	assert.equal(applyLiveTorrents(index, ['kept'], [info('kept', 'Q:\\kept.mkv', 1)]), false)
+})
+
+test('two torrents with the same content: the one from Nyaa is found, whatever the order, until it is removed', () => {
+	const torrent = (hash: string, nyaaTorrentId?: string) => ({ hash, contentPath: 'K:\\Season\\Batch', name: 'Batch', nyaaTorrentId, addedOn: 1, size: 5 })
+	for (const order of [[torrent('a', '826022'), torrent('b')], [torrent('b'), torrent('a', '826022')]]) {
+		const index = createQbittorrentIndex()
+		order.forEach((entry) => upsertTorrent(index, entry))
+		assert.equal(findIndexedTorrentByPath(index, 'K:/season/batch')?.hash, 'a')
+		removeTorrent(index, 'b')
+		assert.equal(findIndexedTorrentByPath(index, 'K:/season/batch')?.hash, 'a')
+	}
 })

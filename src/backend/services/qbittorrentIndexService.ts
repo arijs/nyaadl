@@ -77,6 +77,13 @@ export function toTorrentSummary(info: QbittorrentInfo): QbittorrentTorrentSumma
 	}
 }
 
+function forgetContentPath(index: QbittorrentIndex, torrent: IndexedTorrent): void {
+	const key = normalizeQbittorrentPath(torrent.contentPath)
+	if (index.byContentPath.get(key) === torrent.hash) {
+		index.byContentPath.delete(key)
+	}
+}
+
 // Adds or updates a torrent; returns whether the index changed.
 export function upsertTorrent(index: QbittorrentIndex, torrent: IndexedTorrent): boolean {
 	const current = index.torrents.get(torrent.hash)
@@ -84,10 +91,15 @@ export function upsertTorrent(index: QbittorrentIndex, torrent: IndexedTorrent):
 		return false
 	}
 	if (current) {
-		index.byContentPath.delete(normalizeQbittorrentPath(current.contentPath))
+		forgetContentPath(index, current)
 	}
 	index.torrents.set(torrent.hash, torrent)
-	index.byContentPath.set(normalizeQbittorrentPath(torrent.contentPath), torrent.hash)
+	// The same content may be in two torrents: the one that leads to Nyaa is the useful one.
+	const key = normalizeQbittorrentPath(torrent.contentPath)
+	const sameContent = index.torrents.get(index.byContentPath.get(key) ?? '')
+	if (torrent.nyaaTorrentId || !sameContent?.nyaaTorrentId) {
+		index.byContentPath.set(key, torrent.hash)
+	}
 	return true
 }
 
@@ -96,7 +108,7 @@ export function removeTorrent(index: QbittorrentIndex, hash: string): boolean {
 	if (!current) {
 		return false
 	}
-	index.byContentPath.delete(normalizeQbittorrentPath(current.contentPath))
+	forgetContentPath(index, current)
 	index.torrents.delete(hash)
 	return true
 }

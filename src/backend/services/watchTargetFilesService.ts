@@ -54,7 +54,9 @@ export async function attachQbittorrentTorrents(files: WatchTargetFile[], folder
 		error ??= reason instanceof Error ? reason.message : String(reason)
 	}
 	const pending = files.filter((file) => !file.torrent)
-	const findTorrent = (file: WatchTargetFile) => lookup.findByPath(path.join(folderPath, file.name))
+	// qBittorrent knows a batch by its folder, not by its files.
+	// ponytail: a file added to a batch's folder by hand is shown as part of it; ask qBittorrent for the torrent's file list if that matters.
+	const findTorrent = (file: WatchTargetFile) => lookup.findByPath(path.join(folderPath, file.name)) ?? lookup.findByPath(folderPath)
 	if (pending.some((file) => !findTorrent(file))) {
 		await lookup.checkNewTorrents().catch(fail)
 	}

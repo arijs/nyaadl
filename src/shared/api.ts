@@ -51,6 +51,8 @@ export interface FingerprintComboBreakdown {
 	source?: string
 	episodeTag?: string
 	isMultisub: boolean
+	fileCount: number
+	// Distinct episode numbers found in the file names.
 	count: number
 	minEpisode?: string
 	maxEpisode?: string
@@ -252,8 +254,8 @@ export interface MoveEnqueueResult {
 
 export interface WatchTargetRow {
 	target: WatchTarget
-	rootPath?: string
-	rootName: string
+	// Full path: many roots have the same folder name on different disks.
+	rootPath: string
 	matchingFilesCount?: number
 	fingerprintCombos?: FingerprintComboBreakdown[]
 }
