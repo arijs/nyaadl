@@ -28,6 +28,7 @@ test('a pasted list is found in qBittorrent, moved and checked', async (t) => {
 	}))
 
 	const calls: string[] = []
+	let filesRequests = 0
 	const server = createServer((request, response) => {
 		const chunks: Buffer[] = []
 		request.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -44,6 +45,7 @@ test('a pasted list is found in qBittorrent, moved and checked', async (t) => {
 				const hashes = url.searchParams.get('hashes')?.split('|')
 				response.end(JSON.stringify(torrents.filter((torrent) => !hashes || hashes.includes(torrent.hash))))
 			} else if (url.pathname === '/api/v2/torrents/files') {
+				filesRequests += 1
 				response.end(JSON.stringify([{ name: find(url.searchParams.get('hash')).name, size: 5, progress: 1, priority: 1 }]))
 			} else if (url.pathname === '/api/v2/torrents/setLocation' && request.method === 'POST') {
 				const torrent = find(form.get('hashes'))
@@ -84,6 +86,7 @@ test('a pasted list is found in qBittorrent, moved and checked', async (t) => {
 	await queue.whenStopped()
 	assert.deepEqual(queue.status.items.map((item) => [item.name, item.state, item.error]), [['Ep 01.mkv', 'done', undefined], ['Ep 02.mkv', 'done', undefined]])
 	assert.deepEqual(calls, ['move Ep 01.mkv', 'recheck Ep 01.mkv', 'move Ep 02.mkv', 'recheck Ep 02.mkv'])
+	assert.equal(filesRequests, 0)
 	assert.deepEqual((await readdir(to)).sort(), ['Ep 01.mkv', 'Ep 02.mkv'])
 	assert.equal(await stat(from).then(() => true, () => false), false)
 	// The local index follows the move, so a second search finds the torrent in its new place.

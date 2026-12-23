@@ -5,7 +5,7 @@ import type { MoveEnqueueResult, MovePreviewRow, MoveQueueItem, MoveQueueStatus 
 import { dataRoot, readJsonFile, writeJsonFileAtomic } from '../storage/jsonStore'
 import { buildRemainingText, parseMoveList, resolveMoveList, samePath, type ResolveDeps, type TorrentFile } from './moveListService'
 import { checkNewQbittorrentTorrents, fetchLiveQbittorrentInfo, findIndexedTorrentsUnder, getQbittorrentIndex, type QbittorrentInfo } from './qbittorrentIndexService'
-import { getQbittorrentJson, postQbittorrentForm } from './qbittorrentService'
+import { getQbittorrentJson, postQbittorrentForm, QbittorrentRequestError } from './qbittorrentService'
 import { refreshWatchTargets, watchRootsState } from './runtimeStateService'
 
 export const movePollMs = 2000
@@ -15,7 +15,7 @@ const recheckStartReads = 5
 
 export interface MoveDeps {
 	getTorrent: (hash: string) => Promise<QbittorrentInfo | undefined>
-	getFiles: (hash: string) => Promise<TorrentFile[]>
+	getFiles: (torrent: QbittorrentInfo) => Promise<TorrentFile[]>
 	setLocation: (hash: string, savePath: string) => Promise<void>
 	recheck: (hash: string) => Promise<void>
 	// qBittorrent's log message about a move of this torrent that failed after `sinceMs`.
@@ -36,6 +36,16 @@ const fileSize = (filePath: string) => stat(filePath).then((info) => info.size, 
 const isBroken = (torrent: QbittorrentInfo) => torrent.state === 'error' || torrent.state === 'missingFiles'
 const isChecking = (torrent: QbittorrentInfo) => torrent.state.startsWith('checking')
 const isComplete = (file: TorrentFile) => file.progress === 1 && file.priority > 0 && file.size > 0
+
+// qBittorrent can freeze for longer than the request timeout and still carry out the request; the readings that
+// follow tell whether it did.
+async function sendUnlessTimeout(request: Promise<void>): Promise<void> {
+	await request.catch((error: unknown) => {
+		if (!(error instanceof QbittorrentRequestError && error.kind === 'timeout')) {
+			throw error
+		}
+	})
+}
 
 // Moves one torrent and checks it. Starts from what qBittorrent says now, not from item.state, so an item
 // interrupted by a restart goes on from where it is. Throws when the move or the check fails.
@@ -67,7 +77,7 @@ export async function runMoveItem(item: MoveQueueItem, deps: MoveDeps, options: 
 	}
 
 	const initial = requireTorrent(await deps.getTorrent(item.hash))
-	const files = await deps.getFiles(item.hash)
+	const files = await deps.getFiles(initial)
 	const source = (file: TorrentFile) => path.join(item.fromSavePath, file.name)
 	const destination = (file: TorrentFile) => path.join(item.toSavePath, file.name)
 	const updateProgress = async () => {
@@ -101,7 +111,7 @@ export async function runMoveItem(item: MoveQueueItem, deps: MoveDeps, options: 
 			throw new Error(`Not enough free space in the destination: ${bytesToCopy} bytes needed, ${free} free`)
 		}
 		await setState('moving')
-		await deps.setLocation(item.hash, item.toSavePath)
+		await sendUnlessTimeout(deps.setLocation(item.hash, item.toSavePath))
 	} else {
 		await setState('moving')
 	}
@@ -161,7 +171,7 @@ export async function runMoveItem(item: MoveQueueItem, deps: MoveDeps, options: 
 
 	if (item.recheck) {
 		await setState('rechecking')
-		await deps.recheck(item.hash)
+		await sendUnlessTimeout(deps.recheck(item.hash))
 		let started = false
 		for (let reads = 1; ; reads += 1) {
 			await deps.sleep(movePollMs)
@@ -378,11 +388,21 @@ export async function freeSpaceForMove(fromSavePath: string, toSavePath: string)
 	return volume.bavail * volume.bsize
 }
 
-const getFiles = (hash: string) => getQbittorrentJson<TorrentFile[]>(`/api/v2/torrents/files?hash=${hash}`)
+// With many torrents, torrents/files freezes the whole qBittorrent (23s to over 60s measured with 28k), so it is
+// given time to finish and avoided when possible.
+const getFiles = (hash: string) => getQbittorrentJson<TorrentFile[]>(`/api/v2/torrents/files?hash=${hash}`, 300_000)
+
+// The content path is a file only when the torrent has a single file: torrents/info already says all about it.
+export async function getTorrentFiles(torrent: QbittorrentInfo, fetchFiles = getFiles): Promise<TorrentFile[]> {
+	const content = await stat(torrent.content_path).catch(() => undefined)
+	return content?.isFile()
+		? [{ name: path.relative(torrent.save_path, torrent.content_path), size: torrent.size, progress: torrent.progress, priority: 1 }]
+		: fetchFiles(torrent.hash)
+}
 
 export const appMoveDeps: MoveDeps = {
 	getTorrent: async (hash) => (await fetchLiveQbittorrentInfo([hash])).get(hash),
-	getFiles,
+	getFiles: (torrent) => getTorrentFiles(torrent),
 	setLocation: (hash, location) => postQbittorrentForm('/api/v2/torrents/setLocation', { hashes: hash, location }),
 	recheck: (hash) => postQbittorrentForm('/api/v2/torrents/recheck', { hashes: hash }),
 	findMoveError: async (name, sinceMs) => {

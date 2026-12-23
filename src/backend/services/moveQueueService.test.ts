@@ -5,8 +5,9 @@ import os from 'node:os'
 import path from 'node:path'
 import type { MoveQueueItem } from '@shared/api'
 import type { ResolveDeps, TorrentFile } from './moveListService'
-import { cleanSourceFolder, createMoveQueue, runMoveItem, type MoveDeps } from './moveQueueService'
+import { cleanSourceFolder, createMoveQueue, getTorrentFiles, runMoveItem, type MoveDeps } from './moveQueueService'
 import type { QbittorrentInfo } from './qbittorrentIndexService'
+import { QbittorrentRequestError } from './qbittorrentService'
 
 const exists = (value: string) => stat(value).then(() => true, () => false)
 
@@ -38,7 +39,7 @@ async function fakeQbittorrent(names: string[]) {
 			}
 			return torrent && { ...torrent }
 		},
-		getFiles: async (hash): Promise<TorrentFile[]> => [{ name: hash, size: 4, progress: 1, priority: 1 }],
+		getFiles: async (torrent): Promise<TorrentFile[]> => [{ name: torrent.name, size: 4, progress: 1, priority: 1 }],
 		setLocation: async (hash, location) => {
 			log.push(`move ${hash}`)
 			assert.equal([...torrents.values()].filter((torrent) => torrent.state === 'moving').length, 0, 'only one move at a time')
@@ -173,6 +174,38 @@ test('qBittorrent not answering during a move is waited out, unless the user sto
 	assert.equal(stopped.state, 'moving')
 })
 
+// Regression: torrents/files freezes a qBittorrent with many torrents for up to a minute, and every item failed with a timeout.
+test('the files of a single-file torrent are known without torrents/files; only a folder needs it', async () => {
+	const qb = await fakeQbittorrent(['a.mkv'])
+	const torrent = qb.torrents.get('a.mkv')!
+	const asked: string[] = []
+	const fetchFiles = async (hash: string): Promise<TorrentFile[]> => {
+		asked.push(hash)
+		return []
+	}
+	assert.deepEqual(await getTorrentFiles({ ...torrent, save_path: path.dirname(qb.from) }, fetchFiles), [{ name: path.join('Series', 'a.mkv'), size: 4, progress: 1, priority: 1 }])
+	assert.deepEqual(asked, [])
+	await getTorrentFiles({ ...torrent, content_path: qb.from }, fetchFiles)
+	await getTorrentFiles({ ...torrent, content_path: path.join(qb.from, 'missing.mkv') }, fetchFiles)
+	assert.deepEqual(asked, ['a.mkv', 'a.mkv'])
+})
+
+test('a request that times out may have been carried out, so the move is followed; other errors fail the item', async () => {
+	const qb = await fakeQbittorrent(['a.mkv', 'b.mkv'])
+	const failing = (kind: 'timeout' | 'http'): MoveDeps => ({
+		...qb.deps,
+		setLocation: async (hash, location) => {
+			if (kind === 'timeout') {
+				await qb.deps.setLocation(hash, location)
+			}
+			throw new QbittorrentRequestError(kind, kind)
+		},
+	})
+	await run(qb.item('a.mkv'), failing('timeout'))
+	assert.equal(await exists(path.join(qb.to, 'a.mkv')), true)
+	await assert.rejects(run(qb.item('b.mkv'), failing('http')), /http/)
+})
+
 test('the source folder is removed only when empty and not a watched root', async () => {
 	const root = await mkdtemp(path.join(os.tmpdir(), 'nyaadl-clean-'))
 	const folder = path.join(root, 'Series')
@@ -196,7 +229,7 @@ function resolveDepsFor(qb: Awaited<ReturnType<typeof fakeQbittorrent>>): Resolv
 		}),
 		checkNewTorrents: async () => undefined,
 		fetchLive: async (hashes) => new Map(hashes.flatMap((hash) => (qb.torrents.has(hash) ? [[hash, qb.torrents.get(hash)!] as const] : []))),
-		getFiles: qb.deps.getFiles,
+		getFiles: (hash) => qb.deps.getFiles(qb.torrents.get(hash)!),
 		pathExists: async () => false,
 		watchRoots: () => [],
 	}
