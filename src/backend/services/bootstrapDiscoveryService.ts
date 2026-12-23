@@ -17,6 +17,7 @@ import {
 	sanitizeInternalNames,
 	submitDownloadedTorrent,
 } from './decisionWorkflowService'
+import { fetchLiveQbittorrentInfo, findIndexedTorrentsByNyaaId, getQbittorrentIndex } from './qbittorrentIndexService'
 import { downloadTorrentFile, findDownloadedTorrentFileById } from './downloaderService'
 import { applyTorrentItemBackfill } from './decisionBackfillService'
 import { buildTorrentVideoFiles, findExistingLocalMatch, findExistingLocalMatchByNames, findExistingLocalMatchByTitle, type ExistingLocalMatch } from './localLibraryService'
@@ -115,7 +116,13 @@ async function findReplayLocalMatch(decision: DecisionRecord, aliases: Record<st
 	return await findExistingLocalMatchByNames(target, getDecisionInternalNames(decision)) ?? findExistingLocalMatchByTitle(target, decision.item.title)
 }
 
-async function processReplayedDecision(
+// Whether qBittorrent still has the torrent; when it doesn't answer, the local index decides.
+async function isStillInQbittorrent(torrentId: string): Promise<boolean> {
+	const hashes = findIndexedTorrentsByNyaaId(getQbittorrentIndex(), torrentId).map((torrent) => torrent.hash)
+	return hashes.length > 0 && fetchLiveQbittorrentInfo(hashes).then((live) => live.size > 0, () => true)
+}
+
+export async function processReplayedDecision(
 	latestDecision: DecisionRecord,
 	item: TorrentItem,
 	itemIndex: number,
@@ -146,6 +153,14 @@ async function processReplayedDecision(
 	}
 
 	if (latestDecision.status === 'already_downloaded') {
+		const keepAsDownloaded = (reason: string) => {
+			alreadyDownloaded.push(buildBootstrapSummary(latestDecision.item, 'already_downloaded', `${latestDecision.reason} (replayed from history; ${reason})`, itemIndex))
+			return { inspectedCount: 1 }
+		}
+		// No local file was recognized (e.g. a batch), but qBittorrent has the torrent: nothing to resubmit.
+		if (!qbForceResubmit && await isStillInQbittorrent(item.torrentId)) {
+			return keepAsDownloaded('still in qBittorrent')
+		}
 		let usedMetainfoFallback = false
 		let usedFilenameFallback = false
 		let usedNyaaDownloadFallback = false
@@ -175,6 +190,9 @@ async function processReplayedDecision(
 			if (decisionInternalNames.length > 0) {
 				usedFilenameFallback = true
 			}
+		}
+		if (!qbForceResubmit && !matchTorrentToWatchTargets(buildTorrentMatchResult({ title: latestDecision.item.title, videoNames: decisionInternalNames }, aliases), watchTargetsState)) {
+			return keepAsDownloaded('local file missing, and no watch target to download it to')
 		}
 		const target = resolveTorrentTarget(latestDecision.item, decisionInternalNames, aliases)
 		const resubmitReason = `${latestDecision.reason} (replayed from history; local file missing -> resubmitted)`

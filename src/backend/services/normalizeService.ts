@@ -44,7 +44,26 @@ function canonicalizeGroupRelease(value: string): string {
 	return name ?? value.replace(reParsedGroupFolder, '$1')
 }
 
+// The same folder names and candidates are normalized again for every torrent matched and every folder rescan,
+// which takes seconds with thousands of watch targets.
+// ponytail: cleared when full; an LRU if the names in use ever exceed the limit.
+const normalizedTexts = new Map<string, string>()
+const maxNormalizedTexts = 200_000
+
 export function normalizeText(value: string): string {
+	const known = normalizedTexts.get(value)
+	if (known !== undefined) {
+		return known
+	}
+	const normalized = computeNormalizedText(value)
+	if (normalizedTexts.size >= maxNormalizedTexts) {
+		normalizedTexts.clear()
+	}
+	normalizedTexts.set(value, normalized)
+	return normalized
+}
+
+function computeNormalizedText(value: string): string {
 	return canonicalizeGroupRelease(value
 		.trim()
 		.replace(reVideoExtension, ''))

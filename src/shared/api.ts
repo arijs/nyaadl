@@ -105,6 +105,62 @@ export interface WatchTargetFilesResponse {
 	qbittorrentError?: string
 }
 
+// Import from qBittorrent: watch the folders of torrents added outside nyaadl.
+export interface QbittorrentImportFilters {
+	categories: string[]
+	tags: string[]
+}
+
+// qBittorrent filters by one category and one tag at a time.
+export interface QbittorrentImportFilter {
+	category?: string
+	tag?: string
+}
+
+export interface QbittorrentImportCandidatesQuery extends QbittorrentImportFilter {
+	query?: string
+	// Lists the series folders of this root instead of the roots.
+	rootPath?: string
+	page?: number
+	reload?: boolean
+}
+
+// A root (parent of series folders) or one series folder.
+export interface QbittorrentImportRow {
+	path: string
+	folders: number
+	torrents: number
+	// Torrents from Nyaa that the decision history doesn't have.
+	notInHistory: number
+	tracked: boolean
+}
+
+export interface QbittorrentImportCandidatesResponse {
+	items: QbittorrentImportRow[]
+	currentPage: number
+	pageSize: number
+	totalItems: number
+	totalPages: number
+	// Torrents left out because they have no series folder.
+	ungrouped: number
+	qbittorrentIndex: QbittorrentIndexStatus
+	// Set when qBittorrent couldn't be reached and the list came from the local index alone.
+	qbittorrentError?: string
+}
+
+export interface QbittorrentImportRequest extends QbittorrentImportFilter {
+	roots: string[]
+	folders: string[]
+}
+
+export interface QbittorrentImportResult {
+	addedRoots: string[]
+	addedFolders: string[]
+	// New "already_downloaded" records in the history.
+	recorded: number
+	failures: Array<{ path: string; reason: string }>
+}
+
 // Details downloader: walks the watch targets and saves Nyaa (first file), Erai, MAL and AniDB data.
 export type DetailsCrawlerSource = 'nyaa' | 'erai' | 'mal' | 'anidb'
 export type DetailsCrawlerStepResult = 'cached' | 'fetched' | 'no-link' | 'no-torrent' | 'skipped' | 'error'

@@ -7,6 +7,7 @@ import ActionButton from '../ui/ActionButton'
 import EmptyState from '../ui/EmptyState'
 import WatchTargetFileList from '../ui/WatchTargetFileList'
 import DetailsCrawlerPanel from '../ui/DetailsCrawlerPanel'
+import QbittorrentImportPanel from '../ui/QbittorrentImportPanel'
 
 interface WatchedRootsSectionProps {
 	status: Accessor<StatusResponse | undefined>
@@ -147,6 +148,7 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 					</Show>
 				</div>
 				<Show when={!watchTargetsCollapsed()}>
+				<Show when={props.watchRoots.targetMessage()}><p role="alert" class="text-sm text-rose-300">{props.watchRoots.targetMessage()}</p></Show>
 				<div class="flex flex-col gap-2">
 					<input
 						type="text"
@@ -284,6 +286,9 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 												</div>
 											</Show>
 										</div>
+										<Show when={row.target.standalone}>
+											<ActionButton label="Stop watching" onClick={() => props.watchRoots.removeStandaloneTarget(row.target.folderPath)} compact />
+										</Show>
 										<span class="rounded-full border border-amber-400/20 bg-amber-400/10 px-3 py-1 text-xs font-medium text-amber-200">
 											{row.target.resolution}
 										</span>
@@ -298,6 +303,9 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 					</div>
 				</Show>
 				</Show>
+			</div>
+			<div class="mt-5">
+				<QbittorrentImportPanel onImported={props.watchRoots.refetchAll} />
 			</div>
 			<div class="mt-5">
 				<DetailsCrawlerPanel />

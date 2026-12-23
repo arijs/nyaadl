@@ -19,9 +19,12 @@ export interface WatchRootStatus {
 	issue?: string
 }
 
-function normalizeConfiguredPaths(config: FolderConfigFile): string[] {
-	const rawPaths = config.folders ?? config.paths ?? config.watchRoots ?? []
+function normalizePaths(rawPaths: string[]): string[] {
 	return Array.from(new Set(rawPaths.map((candidate) => path.resolve(candidate).trim()).filter(Boolean)))
+}
+
+function normalizeConfiguredPaths(config: FolderConfigFile): string[] {
+	return normalizePaths(config.folders ?? config.paths ?? config.watchRoots ?? [])
 }
 
 export async function validateWatchRootPath(root: string): Promise<string> {
@@ -89,9 +92,11 @@ export async function loadFolderConfig(): Promise<FolderConfigFile> {
 	return readJsonFile<FolderConfigFile>(folderConfigPath, { folders: [] }, isFolderConfigFile)
 }
 
+// Without `targets`, the standalone targets already saved are kept.
 export async function saveFolderConfig(config: FolderConfigFile): Promise<string[]> {
 	const folders = normalizeConfiguredPaths(config)
-	await writeJsonFileAtomic<FolderConfigFile>(folderConfigPath, { folders })
+	const targets = normalizePaths(config.targets ?? (await loadFolderConfig()).targets ?? [])
+	await writeJsonFileAtomic<FolderConfigFile>(folderConfigPath, targets.length > 0 ? { folders, targets } : { folders })
 	return folders
 }
 
@@ -146,6 +151,26 @@ export async function removeWatchRoot(root: string): Promise<string[]> {
 	return saveFolderConfig({ folders: current.filter((candidate) => candidate !== target) })
 }
 
+export async function loadStandaloneTargets(): Promise<string[]> {
+	return normalizePaths((await loadFolderConfig()).targets ?? [])
+}
+
+// Adds roots and standalone targets in one write.
+export async function addWatchFolders(roots: string[], targets: string[]): Promise<void> {
+	await saveFolderConfig({ folders: [...await loadWatchRoots(), ...roots], targets: [...await loadStandaloneTargets(), ...targets] })
+}
+
+export async function removeStandaloneTarget(folderPath: string): Promise<boolean> {
+	const removed = path.resolve(folderPath).trim().toLowerCase()
+	const current = await loadStandaloneTargets()
+	const targets = current.filter((candidate) => candidate.toLowerCase() !== removed)
+	if (targets.length === current.length) {
+		return false
+	}
+	await saveFolderConfig({ folders: await loadWatchRoots(), targets })
+	return true
+}
+
 export function buildWatchTargetMatchCandidates(
 	folderName: string,
 	seriesBase: string,
@@ -171,6 +196,13 @@ export async function scanWatchTargets(): Promise<WatchTarget[]> {
 				continue
 			}
 			targets.push(buildWatchTarget(path.join(rootPath, entry.name), entry.name, aliases))
+		}
+	}
+
+	const known = new Set(targets.map((target) => target.folderPath.toLowerCase()))
+	for (const folderPath of await loadStandaloneTargets()) {
+		if (!known.has(folderPath.toLowerCase()) && await stat(folderPath).then((info) => info.isDirectory(), () => false)) {
+			targets.push({ ...buildWatchTarget(folderPath, path.basename(folderPath), aliases), standalone: true })
 		}
 	}
 

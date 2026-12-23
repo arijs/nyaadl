@@ -47,10 +47,13 @@ export async function applyTorrentItemBackfill(fresh: TorrentItem[]): Promise<nu
 	return decisions.length
 }
 
+// Records imported from qBittorrent (page 0) were never listed by a scrape: they alone don't justify a rescan.
+export const mayNeedBackfill = (item: TorrentItem) => item.category === undefined && item.page > 0
+
 // ponytail: rescans every torrents/*/snapshot.json on each startup while some record still
 // lacks a category (torrents absent from all snapshots never get one). Add an on-disk marker if this gets slow.
 export async function backfillFromLocalSnapshots(): Promise<void> {
-	if (!decisionsState.some((record) => record.item.category === undefined) && !pendingState.some((entry) => entry.item.category === undefined)) {
+	if (!decisionsState.some((record) => mayNeedBackfill(record.item)) && !pendingState.some((entry) => mayNeedBackfill(entry.item))) {
 		return
 	}
 	const torrentsRoot = path.join(dataRoot, '..', 'torrents')

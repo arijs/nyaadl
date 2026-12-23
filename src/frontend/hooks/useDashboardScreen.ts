@@ -30,7 +30,6 @@ export function useDashboardScreen() {
 	const [status, { refetch }] = createResource(fetchStatus)
 	const [bootstrap, { refetch: refetchBootstrap }] = createResource(fetchBootstrapDiscovery)
 	const bootstrapLog = useBootstrapSessionLog()
-	const watchRoots = useWatchRoots({ refetch })
 	const watchTargets = useWatchTargets()
 	const torrentHistoryFilter = useTorrentHistoryFilter()
 	const blacklistManager = useBlacklistManager({ refetch })
@@ -42,6 +41,7 @@ export function useDashboardScreen() {
 			Promise.resolve(torrentHistoryFilter.refetch()),
 		])
 	}
+	const watchRoots = useWatchRoots({ refetch, refetchAll: refreshAll })
 	const dashboardActions = useDashboardActions({ refetch: refreshAll })
 	const bootstrapWorkflow = useBootstrapWorkflow({
 		bootstrap,

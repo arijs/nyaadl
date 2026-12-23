@@ -5,7 +5,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { advanceCheckpoint, determineScrapePages } from './services/checkpointService'
 import { discoverLastDownloadedCheckpointStep, recordManualDecision, recordQbittorrentRecovery } from './services/bootstrapDiscoveryService'
 import { badRequest, conflict, notFound, upstreamError } from './services/apiErrorService'
-import { addWatchRoot, loadAliases, removeWatchRoot, validateWatchRootPath } from './services/watchlistService'
+import { addWatchRoot, loadAliases, removeStandaloneTarget, removeWatchRoot, validateWatchRootPath } from './services/watchlistService'
 import { downloadTorrentFile, findDownloadedTorrentFileById } from './services/downloaderService'
 import { getQbittorrentRuntimeConfig, updateQbittorrentRuntimeConfig } from './services/qbittorrentService'
 import { buildDailyReport } from './services/reportService'
@@ -31,6 +31,7 @@ import { buildWatchTargetPage } from './services/watchTargetService'
 import { attachQbittorrentTorrents, listWatchTargetFiles } from './services/watchTargetFilesService'
 import { getDetailsCrawlerStatus, startDetailsCrawler, stopDetailsCrawler } from './services/detailsCrawlerService'
 import { moveQueue } from './services/moveQueueService'
+import { importFromQbittorrent, listImportCandidates, listImportFilters } from './services/qbittorrentImportService'
 import {
 	checkNewQbittorrentTorrents,
 	fetchLiveQbittorrentTorrents,
@@ -40,7 +41,7 @@ import {
 	initQbittorrentIndex,
 	rebuildQbittorrentIndex,
 } from './services/qbittorrentIndexService'
-import type { BlacklistAddRequest, MoveListRequest, WatchTargetFilesResponse } from '@shared/api'
+import type { BlacklistAddRequest, MoveListRequest, QbittorrentImportCandidatesQuery, QbittorrentImportRequest, WatchTargetFilesResponse } from '@shared/api'
 import type { ReleaseTags } from '@shared/releaseTitle'
 import { countMatchingLocalFiles, analyzeFingerprintCombos } from './services/localLibraryService'
 import {
@@ -585,6 +586,36 @@ async function main(): Promise<void> {
 			throw upstreamError(error)
 		}
 	})
+	// Import from qBittorrent: watch the folders of torrents added outside nyaadl.
+	app.get('/api/qbittorrent/import/filters', async () => {
+		try {
+			return { success: true, data: await listImportFilters() }
+		} catch (error) {
+			throw upstreamError(error)
+		}
+	})
+	app.post('/api/qbittorrent/import/candidates', async (event) => {
+		const body = await readBody<QbittorrentImportCandidatesQuery>(event).catch(() => undefined)
+		try {
+			return { success: true, data: await listImportCandidates(body ?? {}) }
+		} catch (error) {
+			throw upstreamError(error)
+		}
+	})
+	app.post('/api/qbittorrent/import', async (event) => {
+		const body = await readBody<Partial<QbittorrentImportRequest>>(event).catch(() => undefined)
+		const isPathList = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === 'string')
+		const roots = body?.roots ?? []
+		const folders = body?.folders ?? []
+		if (!isPathList(roots) || !isPathList(folders) || roots.length + folders.length === 0) {
+			throw badRequest('Missing the roots or folders to import')
+		}
+		try {
+			return { success: true, data: await importFromQbittorrent({ category: body?.category, tag: body?.tag, roots, folders }) }
+		} catch (error) {
+			throw upstreamError(error)
+		}
+	})
 	app.get('/api/moves', () => ({ success: true, data: moveQueue.status }))
 	app.post('/api/moves/preview', async (event) => {
 		const body = await readBody<MoveListRequest>(event)
@@ -638,6 +669,19 @@ async function main(): Promise<void> {
 			})),
 		)
 		return { success: true, data: page }
+	})
+	// Only for folders watched on their own; the others stop being watched with their root.
+	app.delete('/api/watchlist/targets', async (event) => {
+		const body = await readBody<WatchRootBody>(event).catch(() => undefined)
+		const folderPath = body?.folderPath?.trim()
+		if (!folderPath) {
+			throw badRequest('Missing folder path')
+		}
+		if (!await removeStandaloneTarget(folderPath)) {
+			throw notFound('This folder is not watched on its own')
+		}
+		await refreshWatchTargets()
+		return { success: true, data: { status: buildStatus() } }
 	})
 	app.post('/api/torrents/history', async (event) => {
 		const body = await readBody<{

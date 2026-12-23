@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { DecisionRecord, PendingItem, TorrentItem } from '@shared/types'
-import { backfillTorrentItems } from './decisionBackfillService'
+import { backfillTorrentItems, mayNeedBackfill } from './decisionBackfillService'
 
 function item(torrentId: string, fields: Partial<TorrentItem> = {}): TorrentItem {
 	return {
@@ -46,4 +46,10 @@ test('pending items are backfilled and flagged', () => {
 	assert.equal(backfillTorrentItems([fresh], [], pending).pendingChanged, true)
 	assert.equal(pending[0]!.item.category, 'Anime - English-translated')
 	assert.equal(backfillTorrentItems([fresh], [], pending).pendingChanged, false)
+})
+
+test('torrents imported from qBittorrent (page 0) do not ask for a snapshot rescan on every startup', () => {
+	assert.equal(mayNeedBackfill(item('1')), true)
+	assert.equal(mayNeedBackfill(item('1', { category: 'x' })), false)
+	assert.equal(mayNeedBackfill(item('1', { page: 0 })), false)
 })

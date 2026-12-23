@@ -6,7 +6,7 @@ import { dataRoot, readJsonFile, writeJsonFileAtomic } from '../storage/jsonStor
 import { buildRemainingText, parseMoveList, resolveMoveList, samePath, type ResolveDeps, type TorrentFile } from './moveListService'
 import { checkNewQbittorrentTorrents, fetchLiveQbittorrentInfo, findIndexedTorrentsUnder, getQbittorrentIndex, type QbittorrentInfo } from './qbittorrentIndexService'
 import { getQbittorrentJson, postQbittorrentForm, QbittorrentRequestError } from './qbittorrentService'
-import { refreshWatchTargets, watchRootsState } from './runtimeStateService'
+import { refreshWatchTargets, watchRootsState, watchTargetsState } from './runtimeStateService'
 
 export const movePollMs = 2000
 // Readings in a row before "it didn't move" or "it isn't right" is believed: qBittorrent updates its state asynchronously.
@@ -427,7 +427,8 @@ export const appResolveDeps: ResolveDeps = {
 	fetchLive: fetchLiveQbittorrentInfo,
 	getFiles,
 	pathExists: (value) => stat(value).then(() => true, () => false),
-	watchRoots: () => watchRootsState,
+	// A folder watched on its own also receives new episodes.
+	watchRoots: () => [...watchRootsState, ...watchTargetsState.filter((target) => target.standalone).map((target) => target.folderPath)],
 }
 
 export const moveQueue = createMoveQueue(path.join(dataRoot, 'move-queue.json'), appMoveDeps, appResolveDeps)

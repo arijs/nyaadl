@@ -99,7 +99,7 @@ function hasSameBooleanToken(left: boolean | undefined, right: boolean | undefin
 	return Boolean(left) === Boolean(right)
 }
 
-function isVideoFile(fileName: string): boolean {
+export function isVideoFile(fileName: string): boolean {
 	return videoExtensions.has(path.extname(fileName).toLowerCase())
 }
 

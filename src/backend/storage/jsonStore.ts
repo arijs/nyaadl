@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
-import type { BootstrapDiscoveryFile, DecisionRecord, PendingFile, PendingItem, QbittorrentFailuresFile } from '@shared/types'
+import type { BootstrapDiscoveryFile, DecisionRecord, FolderConfigFile, PendingFile, PendingItem, QbittorrentFailuresFile } from '@shared/types'
 
 export const projectRoot = process.cwd()
 export const dataRoot = path.join(projectRoot, 'data')
@@ -19,12 +19,12 @@ function isStringRecord(value: unknown): value is Record<string, string> {
 	return isRecord(value) && Object.values(value).every((item) => typeof item === 'string')
 }
 
-export function isFolderConfigFile(value: unknown): value is { folders?: string[]; paths?: string[]; watchRoots?: string[] } {
+export function isFolderConfigFile(value: unknown): value is FolderConfigFile {
 	if (!isRecord(value)) {
 		return false
 	}
-	const { folders, paths, watchRoots } = value
-	return (folders === undefined || isStringArray(folders)) && (paths === undefined || isStringArray(paths)) && (watchRoots === undefined || isStringArray(watchRoots))
+	const { folders, paths, watchRoots, targets } = value
+	return (targets === undefined || isStringArray(targets)) && (folders === undefined || isStringArray(folders)) && (paths === undefined || isStringArray(paths)) && (watchRoots === undefined || isStringArray(watchRoots))
 }
 
 export function isBlacklistFile(value: unknown): value is { items: string[] } {

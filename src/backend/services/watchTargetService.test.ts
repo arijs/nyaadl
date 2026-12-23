@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import path from 'node:path'
 import { test } from 'node:test'
 import type { WatchTarget } from '@shared/types'
 import { buildWatchTargetPage } from './watchTargetService.js'
@@ -36,4 +37,12 @@ test('buildWatchTargetPage filters, counts, and paginates watch targets in the b
 	assert.equal(page.items.length, 1)
 	assert.equal(page.items[0]?.target.folderName, 'Alpha')
 	assert.equal(page.items[0]?.rootName, 'Q:/')
+})
+
+test('buildWatchTargetPage names the root of a standalone target after its parent folder', () => {
+	const page = buildWatchTargetPage([
+		{ ...target({ folderName: 'Foo', folderPath: path.resolve('/Season/Foo'), seriesKey: 'foo', resolution: '720p', normalizedKey: 'foo::720p' }), standalone: true },
+		{ ...target({ folderName: 'Bar', folderPath: path.resolve('/Bar'), seriesKey: 'bar', resolution: '720p', normalizedKey: 'bar::720p' }), standalone: true },
+	], [])
+	assert.deepEqual(page.items.map((row) => row.rootName), ['Season', path.resolve('/')])
 })

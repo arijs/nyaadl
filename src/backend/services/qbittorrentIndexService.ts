@@ -106,6 +106,11 @@ export function findIndexedTorrentByPath(index: QbittorrentIndex, filePath: stri
 	return hash ? index.torrents.get(hash) : undefined
 }
 
+// ponytail: linear scan; only used for the few replayed torrents whose files weren't recognized on disk.
+export function findIndexedTorrentsByNyaaId(index: QbittorrentIndex, nyaaTorrentId: string): IndexedTorrent[] {
+	return [...index.torrents.values()].filter((torrent) => torrent.nyaaTorrentId === nyaaTorrentId)
+}
+
 // Every torrent whose content is `folderOrFile` or lives inside it. Unlike byContentPath, this also returns
 // all the torrents that share one content path. `owners` are the torrents that contain the path instead.
 // ponytail: linear scan (~28k torrents, a few ms); a path tree if it is ever called in a loop over many paths.

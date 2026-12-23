@@ -63,7 +63,7 @@ bun run index.ts
 
 ## Data Layout
 
-- `data/folders-config.json` starts with an empty `folders` array and stores watched roots managed from the dashboard.
+- `data/folders-config.json` starts with an empty `folders` array and stores watched roots managed from the dashboard. An optional `targets` array holds series folders watched on their own, without watching everything else in their parent folder.
 - `data/blacklist.json`, `data/pending.json`, `data/last_processed.json`, `data/bootstrap-discovery.json`, and `data/aliases.json` store runtime state.
 - `data/decisions/YYYY-MM.jsonl` stores the decision history, one JSON record per line, split by the month of `createdAtUtc`. The history is append-only: each save appends only the new records to the current month's file. A legacy `data/decisions.json` is migrated automatically on startup and renamed to `decisions.json.bak`. Invalid lines (e.g. a line truncated by a crash) are skipped on load and kept in `YYYY-MM.jsonl.rejected`. The one exception to append-only is a backfill: when a scraped Nyaa page (or, on startup, a local `torrents/*/snapshot.json`) lists a torrent whose stored records lack `category`, `sizeText` or `publishedAtUtc`, those fields are filled in (never overwritten) and only the affected month files are rewritten. `data/pending.json` is backfilled the same way.
 - `data/qbittorrent-failures.json` stores qBittorrent submission failures that can be retried or suppressed.
@@ -84,6 +84,7 @@ You can add or remove watched roots from the dashboard or through the backend AP
 - `GET /api/watchlist/folders`
 - `POST /api/watchlist/folders` with `{ "folderPath": "Q:\\Your Season Folder" }`
 - `DELETE /api/watchlist/folders` with `{ "folderPath": "Q:\\Your Season Folder" }`
+- `DELETE /api/watchlist/targets` with `{ "folderPath": "Q:\\Your Season Folder\\Series [720p]" }`, only for a folder watched on its own
 
 Each page folder contains:
 - `snapshot.html`
@@ -306,6 +307,21 @@ For watch targets, the UI shows:
 - total and filtered counts
 - pagination
 - each target folder name, normalized key, root name, and resolution badge
+- `Stop watching`, only on folders watched on their own (see below)
+
+#### Import from qBittorrent
+
+Watches the folders of torrents that were added to qBittorrent outside nyaadl. The list shows roots (parents of series folders), the ones with most torrents first, 20 per page.
+
+- Filter by tag, by category (shown only if qBittorrent has any) and by path. qBittorrent accepts one tag and one category at a time.
+- Select a root to watch every folder in it, or click `Choose folders` and select only some.
+- Imported torrents that came from Nyaa (link in the torrent comment) enter the decision history as `already_downloaded`, with the reason `imported from qBittorrent`. Only torrents of the current filter are recorded, and torrents the history already knows are left alone. Import a root that is already watched to record just its history.
+- New releases that match an imported folder are downloaded automatically, like for any other watch target. The blacklist still wins.
+- Without a filter the list comes from the local qBittorrent index. With one, qBittorrent is asked once (it can take several seconds) and the answer is kept for 5 minutes; `Reload` asks again.
+- Videos directly in a drive's root, or directly in a watched root, have no series folder and are left out.
+- A folder watched on its own disappears from the list while its drive is off, and comes back with it.
+
+Endpoints: `GET /api/qbittorrent/import/filters`, `POST /api/qbittorrent/import/candidates` (`{ "tag": "...", "category": "...", "query": "...", "rootPath": "...", "page": 1, "reload": false }`; `rootPath` lists the folders of that root), `POST /api/qbittorrent/import` (`{ "tag": "...", "category": "...", "roots": ["..."], "folders": ["..."] }`).
 
 ### Execution state
 

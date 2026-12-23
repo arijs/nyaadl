@@ -14,6 +14,10 @@ export function getRootMatch(folderPath: string, roots: string[]): string | unde
 
 function toRow(target: WatchTarget, roots: string[]): WatchTargetRow {
 	const rootPath = getRootMatch(target.folderPath, roots)
+	if (!rootPath && target.standalone) {
+		const parentPath = path.dirname(target.folderPath)
+		return { target, rootName: path.basename(parentPath) || parentPath }
+	}
 	return {
 		target,
 		rootPath,

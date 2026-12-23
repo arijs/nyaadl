@@ -31,6 +31,8 @@ export interface WatchTarget {
 	resolution: string
 	normalizedKey: string
 	matchCandidates: string[]
+	// Watched on its own (FolderConfigFile.targets), not because it is inside a watch root.
+	standalone?: boolean
 }
 
 export interface BlacklistEntry {
@@ -222,6 +224,8 @@ export interface FolderConfigFile {
 	folders?: string[]
 	paths?: string[]
 	watchRoots?: string[]
+	// Series folders watched on their own, without watching everything else in their parent folder.
+	targets?: string[]
 }
 
 export interface AliasMapFile {
