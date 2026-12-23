@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import type { WatchTarget } from '@shared/types'
-import { analyzeFingerprintCombos, buildTorrentVideoFiles, countMatchingLocalFiles, extractReleaseFingerprint, findExistingLocalMatch, findExistingLocalMatchByNames } from './localLibraryService.js'
+import { analyzeFingerprintCombos, buildTorrentVideoFiles, extractReleaseFingerprint, findExistingLocalMatch, findExistingLocalMatchByNames, readEpisodes } from './localLibraryService.js'
 import { buildWatchTargetMatchCandidates } from './watchlistService.js'
 
 const repoRoot = path.resolve(process.cwd())
@@ -121,37 +121,6 @@ test('extractReleaseFingerprint reads the episode from an SxxExx token', () => {
 	assert.equal(extractReleaseFingerprint('[Erai-raws] Some Show - 07 [1080p CR WEB-DL AVC AAC].mkv').episode, '07')
 })
 
-test('countMatchingLocalFiles matches abbreviated local filenames through watch target aliases', async () => {
-	const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'nyaadl-megami-'))
-	const folderName = '[Erai-raws] Megami ~Isekai Tensei Nani ni Naritai Desu ka~ Ore ~Yuusha no Rokkotsu de~ [480p]'
-	const targetFolder = path.join(tempRoot, folderName)
-	const seriesKey = 'megami ~isekai tensei nani ni naritai desu ka~ ore ~yuusha no rokkotsu de~'
-
-	try {
-		await mkdir(targetFolder, { recursive: true })
-
-		for (const episode of ['01', '02', '03', '04', '05', '06', '07']) {
-			const fileName = `[Erai-raws] Megami - ${episode} [480p CR WEB-DL AVC AAC][MultiSub].mkv`
-			await writeFile(path.join(targetFolder, fileName), '')
-		}
-
-		const watchTarget: WatchTarget = {
-			folderName,
-			folderPath: targetFolder,
-			seriesKey,
-			resolution: '480p',
-			normalizedKey: `${seriesKey}::480p`,
-			matchCandidates: buildWatchTargetMatchCandidates(folderName, seriesKey, seriesKey, {
-				megami: seriesKey,
-			}),
-		}
-
-		assert.equal(await countMatchingLocalFiles(watchTarget), 7)
-	} finally {
-		await rm(tempRoot, { recursive: true, force: true })
-	}
-})
-
 test('analyzeFingerprintCombos reports missing episode numbers for a gap in the range', async () => {
 	const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'nyaadl-jingai-'))
 	const folderName = '[Erai-raws] Jingai Kyoushitsu no Ningengirai Kyoushi [480p]'
@@ -181,35 +150,6 @@ test('analyzeFingerprintCombos reports missing episode numbers for a gap in the 
 		assert.deepEqual(combos[0]?.missingEpisodes, ['12'])
 		assert.equal(combos[0]?.minEpisode, '1')
 		assert.equal(combos[0]?.maxEpisode, '13')
-	} finally {
-		await rm(tempRoot, { recursive: true, force: true })
-	}
-})
-
-test('countMatchingLocalFiles treats internal title hyphens as a post-processed fallback candidate', async () => {
-	const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'nyaadl-fate-strange-fake-'))
-	const folderName = '[Erai-raws] Fate-Strange Fake [480p]'
-	const targetFolder = path.join(tempRoot, folderName)
-	const seriesKey = 'fate-strange fake'
-
-	try {
-		await mkdir(targetFolder, { recursive: true })
-
-		for (const episode of ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12']) {
-			const fileName = `[Erai-raws] Fate Strange Fake - ${episode} [480p CR WEB-DL AVC EAC3][MultiSub][FD972D85].mkv`
-			await writeFile(path.join(targetFolder, fileName), '')
-		}
-
-		const watchTarget: WatchTarget = {
-			folderName,
-			folderPath: targetFolder,
-			seriesKey,
-			resolution: '480p',
-			normalizedKey: `${seriesKey}::480p`,
-			matchCandidates: buildWatchTargetMatchCandidates(folderName, seriesKey, seriesKey, {}),
-		}
-
-		assert.equal(await countMatchingLocalFiles(watchTarget), 12)
 	} finally {
 		await rm(tempRoot, { recursive: true, force: true })
 	}
@@ -344,4 +284,46 @@ test('extractReleaseFingerprint covers all existing source/tag/multisub combinat
 		assert.equal(fingerprint.episodeTag, extractExpectedEpisodeTag(title), `episodeTag mismatch for ${comboKey}: ${title}`)
 		assert.equal(fingerprint.isMultisub, extractExpectedIsMultisub(title), `isMultisub mismatch for ${comboKey}: ${title}`)
 	}
+})
+
+test('readEpisodes reads the naming styles found in real folders, and files with several episodes', () => {
+	const cases: Array<[string, string[]]> = [
+		['[a-e]_Tenshi_na_Konamaiki_36_[DVD]_v2.avi', ['36']],
+		['[a-e]_Tenshi_na_Konamaiki_50_Final_Episode_[DVD]_[CB9C5B6C].avi', ['50']],
+		['[Jumonji-Giri]_[A-Flux]_Tenshi_no_Shippo_Chu_Ep01-03_(865f86c4).mkv', ['01', '02', '03']],
+		['[Nishi-Taku] One Off OVA - 01 & 02 [BD-Hi10][720p-AAC][E6A834F1].mkv', ['01', '02']],
+		['[Vivid] Mushishi Zoku Shou - 11-12 - Odoro no Michi [473403E4].mkv', ['11', '12']],
+		['[A-E]_Yakitate_Japan_11-12_[A27F3B15].avi', ['11', '12']],
+		['[A-E]_Yakitate_Japan_53_-_Takitate_Gohan_01_[2D703281].avi', ['53']],
+		['[a-s]_mahoromatic_-_11_-_a_person_special_to_me__rs2_[F7D1FC95].mkv', ['11']],
+		['06 - Business Special - The Rise Of Earth.mkv', ['06']],
+		['Onegai.Teacher.-.Please.Teacher!.-.01.-.1080p.BluRay.x264.DHD.mkv', ['01']],
+		// The numbers of a title are not a range.
+		['[Erai-raws] 2-5 Jigen no Ririsa - 02 [480p][Multiple Subtitle][AD624A2D].mkv', ['02']],
+		['[HorribleSubs] PSYCHO-PASS 2 - 03 [720p].mkv', ['03']],
+		['[Chihiro]_Aho_Girl_-_NCOP_-_11_[Blu-ray_720p_Hi10P_FLAC][E0571F7F].mkv', []],
+		['999.Ending.1.mkv', []],
+	]
+	for (const [name, episodes] of cases) {
+		assert.deepEqual(readEpisodes(name), episodes, name)
+	}
+	assert.deepEqual(readEpisodes('Foo 01 [BD].mkv', false), [])
+})
+
+test('analyzeFingerprintCombos counts every video of the folder, whatever its name or resolution', async () => {
+	const analyze = async (names: string[]) => {
+		const folderPath = await mkdtemp(path.join(os.tmpdir(), 'nyaadl-all-videos-'))
+		try {
+			for (const name of names) {
+				await writeFile(path.join(folderPath, name), '')
+			}
+			const target: WatchTarget = { folderName: 'Gin no Saji', folderPath, seriesKey: 'gin no saji', resolution: 'unknown', normalizedKey: 'gin no saji::unknown', matchCandidates: ['gin no saji'] }
+			return (await analyzeFingerprintCombos(target)).map((combo) => [combo.fileCount, combo.count, combo.minEpisode, combo.maxEpisode, combo.missingEpisodes])
+		} finally {
+			await rm(folderPath, { recursive: true, force: true })
+		}
+	}
+	assert.deepEqual(await analyze(['[HorribleSubs] Gin no Saji - 01 [720p].mkv', '[Other]_Silver_Spoon_02-03_[3B873A3F].avi', 'notes.txt']), [[2, 3, '1', '3', undefined]])
+	// "31" is in every name: it is part of the title, not episode 31.
+	assert.deepEqual(await analyze(['Ulysses 31 Pilot Edit.mp4', 'Ulysses 31 Restored - Episode 01.mp4', 'Ulysses 31 Restored - Episode 02.mp4']), [[3, 2, '1', '2', undefined]])
 })

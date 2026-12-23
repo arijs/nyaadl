@@ -43,7 +43,7 @@ import {
 } from './services/qbittorrentIndexService'
 import type { BlacklistAddRequest, MoveListRequest, QbittorrentImportCandidatesQuery, QbittorrentImportRequest, WatchRootQuery, WatchTargetFilesResponse } from '@shared/api'
 import type { ReleaseTags } from '@shared/releaseTitle'
-import { countMatchingLocalFiles, analyzeFingerprintCombos } from './services/localLibraryService'
+import { analyzeFingerprintCombos } from './services/localLibraryService'
 import {
 	blacklistState,
 	bootstrapDiscoveryState,
@@ -658,7 +658,6 @@ async function main(): Promise<void> {
 		page.items = await Promise.all(
 			page.items.map(async (row) => ({
 				...row,
-				matchingFilesCount: await countMatchingLocalFiles(row.target),
 				fingerprintCombos: await analyzeFingerprintCombos(row.target),
 			})),
 		)

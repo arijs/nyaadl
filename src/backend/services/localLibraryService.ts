@@ -1,7 +1,6 @@
 import { readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { WatchTarget } from '@shared/types'
-import { buildMatchCandidates, extractResolution, normalizeText } from './normalizeService'
 
 const videoExtensions = new Set(['.mkv', '.mp4', '.avi', '.m4v', '.mov', '.wmv'])
 // "Title - 03" or "Title S01E03" (the season is dropped, so both styles of the same episode match).
@@ -131,24 +130,10 @@ async function listLocalVideoPaths(folderPath: string): Promise<string[]> {
 	return videoPaths
 }
 
-// Video files in the target folder that belong to the target's series and resolution.
-export async function listMatchingVideoFiles(target: WatchTarget): Promise<string[]> {
+// Every video right inside the target folder: the folder is the target, whatever its files are called.
+export async function listTargetVideoFiles(target: WatchTarget): Promise<string[]> {
 	const folderEntries = await readdir(target.folderPath, { withFileTypes: true }).catch(() => [])
-	const targetCandidates = new Set(target.matchCandidates.map((candidate) => normalizeText(candidate)))
-	return folderEntries
-		.filter((entry) => entry.isFile() && isVideoFile(entry.name))
-		.map((entry) => entry.name)
-		.filter((name) => {
-			const resolution = extractResolution(name)
-			if (resolution !== 'unknown' && target.resolution !== resolution) {
-				return false
-			}
-			return buildMatchCandidates(name, [name]).some((candidate) => targetCandidates.has(candidate))
-		})
-}
-
-export async function countMatchingLocalFiles(target: WatchTarget): Promise<number> {
-	return (await listMatchingVideoFiles(target)).length
+	return folderEntries.filter((entry) => entry.isFile() && isVideoFile(entry.name)).map((entry) => entry.name)
 }
 
 // Groups files released the same way (source / episode tag / multisub), e.g. "adn|none|true".
@@ -178,37 +163,68 @@ function extractEpisodeNumber(value: string): number | undefined {
 }
 
 // Openings, specials and the like have their own numbering.
-const reExtra = /\b(?:NC)?(?:OP|ED)\s?\d*(?:v\d+)?\b|\b(?:SP|OVA|OAD|ONA|PV|CM|Menu|Opening|Ending|Special|Extra)s?\s?\d*\b/i
+const extra = String.raw`(?:(?:NC)?(?:OP|ED)|SP|PV|CM|Menu(?=\s?\d)|Opening|Ending|Special|Extra|Bonus|Omake|Trailer)s?\d*\b`
+const reExtraBefore = new RegExp(String.raw`\b${extra}`, 'i')
+const reExtraAfter = new RegExp(String.raw`^[\s-]*${extra}`, 'i')
+// Episode in names that extractReleaseFingerprint doesn't read, from the clearest style to the vaguest.
+const looseEpisodePatterns = [
+	reEpisode, // "Title_-_01_[DVD]", once the underscores are gone
+	/\b(?:ep|episode)[\s.]*(\d{1,3}(?:v\d+)?)\b/i, // "Title Ep01"
+	/\b\d{1,2}x(\d{2,3})\b/, // "Title 1x01"
+	/#(\d{1,3}(?:v\d+)?)\b/, // "Title #01"
+	/^(\d{2,3})(?=\s)/, // "01 - Name of the episode"
+	/\s(\d{2,3})(?=[-~+&]\d{2,3}(?:\s|$))/, // "Title 01-02"
+	/\s(\d{2,3}(?:v\d+)?)(?=\s-\s)/, // "Title 01 - Name of the episode"
+	/[\s-](\d{1,3}(?:v\d+)?)$/, // "Title 01"
+	/\s(\d{2,3}(?:v\d+(?=[a-z]?\b)|(?=\s)))/i, // "Title 01 Name of the episode"
+]
 
-// Episode in names that extractReleaseFingerprint doesn't read: "Title 01 [BD]", "Title_-_01_[DVD]", "Title Ep01".
-// Only to count files on screen: too loose to decide whether a torrent was already downloaded.
-function guessEpisode(fileName: string): string | undefined {
-	const title = path.parse(fileName).name.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/_/g, ' ').trim()
-	if (reExtra.test(title)) {
-		return undefined
+// Episodes in a video's name; a file with several ("Ep01-03", "01 & 02") gives them all. `loose` also reads the styles
+// above, which are only good for counting files on screen, not to decide whether a torrent was already downloaded.
+export function readEpisodes(fileName: string, loose = true): string[] {
+	const title = path.parse(fileName).name
+		.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
+		.replace(/_|\.(?!\d)|(?<!\d)\./g, ' ')
+		.replace(/\s+v\d+\s*$/i, '')
+		.trim()
+	const strict = extractReleaseFingerprint(fileName).episode
+	for (const pattern of strict ? [reEpisode] : loose ? looseEpisodePatterns : []) {
+		const match = pattern.exec(title)
+		const first = match?.[1] ?? match?.[2]
+		if (!match || !first) {
+			continue
+		}
+		const rest = title.slice(match.index + match[0].length)
+		if (!strict && (reExtraBefore.test(title.slice(0, match.index)) || reExtraAfter.test(rest))) {
+			continue
+		}
+		const start = Number.parseInt(first, 10)
+		const end = Number.parseInt(/^(?:-|\s?[~&+]\s?)(?:ep?)?(\d{2,3})(?:v\d+)?(?=\s|$)/i.exec(rest)?.[1] ?? '', 10)
+		return end > start ? [first, ...Array.from({ length: end - start }, (_, index) => String(start + index + 1).padStart(2, '0'))] : [first]
 	}
-	const match = reEpisode.exec(title) ?? /\b(?:ep|episode)[\s.]*(\d{1,3}(?:v\d+)?)\b/i.exec(title) ?? /[\s-](\d{1,3}(?:v\d+)?)$/.exec(title)
-	return match?.[1] ?? match?.[2]
+	return strict ? [strict] : []
+}
+
+// "Ulysses 31 - Episode 01": a number that every file has belongs to the title.
+function dropTitleNumbers(names: string[]): string[] {
+	const words = names.map((name) => new Set(name.split(/[\s_]+/)))
+	const shared = names.length > 2 ? [...words[0]!].filter((word) => /^\d+$/.test(word) && words.every((other) => other.has(word))) : []
+	return shared.length === 0 ? names : names.map((name) => extractReleaseFingerprint(name).episode ? name : name.split(/[\s_]+/).filter((word) => !shared.includes(word)).join(' '))
 }
 
 export async function analyzeFingerprintCombos(target: WatchTarget): Promise<FingerprintComboBreakdown[]> {
 	const comboMap = new Map<string, { names: string[]; episodes: Set<string>; fingerprint: ReleaseFingerprint }>()
 
-	for (const name of await listMatchingVideoFiles(target)) {
+	for (const name of await listTargetVideoFiles(target)) {
 		const fingerprint = extractReleaseFingerprint(name)
 		const comboKey = buildFingerprintComboKey(fingerprint)
 		const combo = comboMap.get(comboKey) ?? { names: [], episodes: new Set<string>(), fingerprint }
 		combo.names.push(name)
-		if (fingerprint.episode) {
-			combo.episodes.add(fingerprint.episode)
-		}
 		comboMap.set(comboKey, combo)
 	}
 	for (const { names, episodes } of comboMap.values()) {
 		// A lone file is usually a movie, where the number is part of the title.
-		if (episodes.size === 0 && names.length > 1) {
-			names.map(guessEpisode).forEach((episode) => episode && episodes.add(episode))
-		}
+		dropTitleNumbers(names).flatMap((name) => readEpisodes(name, names.length > 1)).forEach((episode) => episodes.add(episode))
 	}
 
 	return Array.from(comboMap, ([key, item]) => {

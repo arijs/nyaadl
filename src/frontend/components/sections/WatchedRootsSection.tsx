@@ -296,7 +296,7 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 											<Show when={(row.fingerprintCombos?.length ?? 0) !== 1}>
 												<div class="mt-1 space-y-1 text-xs">
 													<span class="text-slate-500">{row.rootPath}</span>
-													<span class="text-slate-400">{' / '}{row.matchingFilesCount ?? 0} files</span>
+													<span class="text-slate-400">{' / '}{(row.fingerprintCombos ?? []).reduce((total, combo) => total + combo.fileCount, 0)} files</span>
 													<Show when={(row.fingerprintCombos?.length ?? 0) > 1}>
 														<span class="text-slate-400">{' · '}{row.fingerprintCombos?.length ?? 0} combos</span>
 													</Show>

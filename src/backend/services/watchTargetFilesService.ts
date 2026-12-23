@@ -4,7 +4,7 @@ import type { QbittorrentTorrentSummary, WatchTargetFile } from '@shared/api'
 import type { DecisionRecord, WatchTarget } from '@shared/types'
 import { getDecisionInternalNames } from './decisionWorkflowService'
 import type { IndexedTorrent } from './qbittorrentIndexService'
-import { buildFingerprintComboKey, extractReleaseFingerprint, listMatchingVideoFiles } from './localLibraryService'
+import { buildFingerprintComboKey, extractReleaseFingerprint, listTargetVideoFiles, readEpisodes } from './localLibraryService'
 
 // Only video extensions: torrent titles have no extension but may contain dots ("Dr. Stone - 01").
 const stripExtension = (name: string) => name.replace(/\.(mkv|mp4|avi|m4v|mov|wmv)$/i, '')
@@ -82,7 +82,7 @@ export async function attachQbittorrentTorrents(files: WatchTargetFile[], folder
 
 export async function listWatchTargetFiles(target: WatchTarget, decisions: DecisionRecord[], comboKey?: string): Promise<WatchTargetFile[]> {
 	const findTorrent = buildLocalFileTorrentIndex(decisions)
-	const names = (await listMatchingVideoFiles(target)).filter((name) => !comboKey || buildFingerprintComboKey(extractReleaseFingerprint(name)) === comboKey)
+	const names = (await listTargetVideoFiles(target)).filter((name) => !comboKey || buildFingerprintComboKey(extractReleaseFingerprint(name)) === comboKey)
 	const files = await Promise.all(names.map(async (name): Promise<WatchTargetFile> => {
 		const fingerprint = extractReleaseFingerprint(name)
 		const decision = findTorrent(name)
@@ -90,7 +90,7 @@ export async function listWatchTargetFiles(target: WatchTarget, decisions: Decis
 		return {
 			name,
 			comboKey: buildFingerprintComboKey(fingerprint),
-			episode: fingerprint.episode,
+			episode: readEpisodes(name)[0],
 			sizeBytes: fileStat?.size,
 			torrent: decision ? { torrentId: decision.torrentId, status: decision.status, item: decision.item } : undefined,
 		}

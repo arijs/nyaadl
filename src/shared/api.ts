@@ -256,7 +256,6 @@ export interface WatchTargetRow {
 	target: WatchTarget
 	// Full path: many roots have the same folder name on different disks.
 	rootPath: string
-	matchingFilesCount?: number
 	fingerprintCombos?: FingerprintComboBreakdown[]
 }
 
