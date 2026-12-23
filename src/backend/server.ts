@@ -658,7 +658,7 @@ async function main(): Promise<void> {
 		page.items = await Promise.all(
 			page.items.map(async (row) => ({
 				...row,
-				fingerprintCombos: await analyzeFingerprintCombos(row.target),
+				...await analyzeFingerprintCombos(row.target),
 			})),
 		)
 		return { success: true, data: page }

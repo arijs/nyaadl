@@ -41,7 +41,7 @@ test('listWatchTargetFiles lists only the requested combo, sorted by episode, wi
 	const target: WatchTarget = { folderName: 'aiomodarkelf [480p]', folderPath, seriesKey: 'aiomodarkelf', resolution: '480p', normalizedKey: 'aiomodarkelf::480p', matchCandidates: ['aiomodarkelf'] }
 	const decisions = [decision('2', adn02.replace(/\.mkv$/, ''), 'approved')]
 
-	const combos = await analyzeFingerprintCombos(target)
+	const { fingerprintCombos: combos } = await analyzeFingerprintCombos(target)
 	assert.deepEqual(combos.map((combo) => combo.key).sort(), ['adn|none|true', 'hidive|none|false'])
 
 	const adnFiles = await listWatchTargetFiles(target, decisions, 'adn|none|true')
@@ -128,13 +128,43 @@ test('analyzeFingerprintCombos counts files and reads episodes from other naming
 			await writeFile(path.join(folderPath, name), 'x')
 		}
 		const target: WatchTarget = { folderName: 'Foo', folderPath, seriesKey: 'foo', resolution: '720p', normalizedKey: 'foo::720p', matchCandidates: names.flatMap((name) => buildMatchCandidates(name, [name])) }
-		return (await analyzeFingerprintCombos(target)).map((combo) => [combo.fileCount, combo.count, combo.minEpisode, combo.maxEpisode])
+		return (await analyzeFingerprintCombos(target)).fingerprintCombos.map((combo) => [combo.fileCount, combo.count, combo.minEpisode, combo.maxEpisode])
 	}
 	assert.deepEqual(await analyze(["[-__-'] Foo 01 [BD 720p FLAC] [2418A016].mkv", "[-__-'] Foo 02 [BD 720p FLAC] [3D8E311E].mkv"]), [[2, 2, '1', '2']])
 	assert.deepEqual(await analyze(['[X]_Foo_-_01_[DVD][C4BCBD93].mkv', '[X]_Foo_-_02_[DVD][6F8F490D].mkv', '[X]_Foo_-_NCOP_-_11_[DVD][E0571F7F].mkv']), [[3, 2, '1', '2']])
 	assert.deepEqual(await analyze(['[X]_Foo_Ep01v2_(78A9E8AC).mkv', '[X]_Foo_Ep02_(78A9E8AD).mkv']), [[2, 2, '1', '2']])
 	// A movie: the number belongs to the title.
 	assert.deepEqual(await analyze(['[X] Foo Movie 2 [BD 720p].mkv']), [[1, 0, undefined, undefined]])
+})
+
+test('an episode is missing only when no version in the folder has it', async () => {
+	const analyze = async (names: string[]) => {
+		const folderPath = await mkdtemp(path.join(os.tmpdir(), 'nyaadl-target-'))
+		for (const name of names) {
+			await mkdir(path.dirname(path.join(folderPath, name)), { recursive: true })
+			await writeFile(path.join(folderPath, name), 'x')
+		}
+		const target: WatchTarget = { folderName: 'Foo', folderPath, seriesKey: 'foo', resolution: '720p', normalizedKey: 'foo::720p', matchCandidates: ['foo'] }
+		const { fingerprintCombos, missingEpisodes } = await analyzeFingerprintCombos(target)
+		return {
+			missing: missingEpisodes.map(({ subfolder, episodes }) => [subfolder, episodes]),
+			notes: Object.fromEntries(fingerprintCombos.map((combo) => [combo.key, combo.otherVersionEpisodes])),
+		}
+	}
+	const files = (source: string, episodes: number[], folder = '') => episodes.map((episode) => path.join(folder, `[X] Foo - ${String(episode).padStart(2, '0')} [720p ${source} WEB-DL AVC AAC].mkv`))
+
+	// AMZN fills episode 4 of HIDIVE; nobody has the 6. The note is only for the version with the gap.
+	assert.deepEqual(await analyze([...files('HIDIVE', [1, 2, 3, 5, 7]), ...files('AMZN', [3, 4, 5])]), {
+		missing: [[undefined, [6]]],
+		notes: { 'hidive|none|false': [4], 'amzn|none|false': undefined },
+	})
+	// The gap is between the versions.
+	assert.deepEqual(await analyze([...files('HIDIVE', [1, 2]), ...files('AMZN', [5])]), {
+		missing: [[undefined, [3, 4]]],
+		notes: { 'hidive|none|false': undefined, 'amzn|none|false': undefined },
+	})
+	// A season doesn't fill the gap of another one.
+	assert.deepEqual((await analyze([...files('HIDIVE', [1, 3], 'S1'), ...files('AMZN', [1, 2, 3], 'S2')])).missing, [['S1', [2]]])
 })
 
 test('videos in subfolders are listed, each subfolder as its own group, with the torrent of the file or of its folder', async () => {
@@ -156,12 +186,13 @@ test('videos in subfolders are listed, each subfolder as its own group, with the
 	}
 	const target: WatchTarget = { folderName: 'Foo', folderPath, seriesKey: 'foo', resolution: 'unknown', normalizedKey: 'foo::unknown', matchCandidates: ['foo'] }
 
-	const combos = await analyzeFingerprintCombos(target)
-	assert.deepEqual(combos.map((combo) => [combo.subfolder, combo.fileCount, combo.count, combo.missingEpisodes]), [
-		[undefined, 1, 0, undefined],
-		[season1, 2, 2, undefined],
-		[season2, 2, 2, ['2']],
-		[path.join(season2, 'Extras'), 2, 2, undefined],
+	const { fingerprintCombos: combos, missingEpisodes } = await analyzeFingerprintCombos(target)
+	assert.deepEqual(missingEpisodes, [{ subfolder: season2, episodes: [2] }])
+	assert.deepEqual(combos.map((combo) => [combo.subfolder, combo.fileCount, combo.count]), [
+		[undefined, 1, 0],
+		[season1, 2, 2],
+		[season2, 2, 2],
+		[path.join(season2, 'Extras'), 2, 2],
 	])
 
 	const files = await listWatchTargetFiles(target, [], combos[2]!.key)

@@ -157,7 +157,14 @@ export interface FingerprintComboBreakdown {
 	count: number
 	minEpisode?: string
 	maxEpisode?: string
-	missingEpisodes?: string[]
+	// Episodes inside this version's range that only another version in the same folder has.
+	otherVersionEpisodes?: number[]
+}
+
+// Episodes that no version in the folder has, between the first and the last one found.
+export interface MissingEpisodes {
+	subfolder?: string
+	episodes: number[]
 }
 
 function extractEpisodeNumber(value: string): number | undefined {
@@ -221,7 +228,13 @@ function dropTitleNumbers(names: string[]): string[] {
 	return shared.length === 0 ? names : names.map((name) => extractReleaseFingerprint(name).episode ? name : name.split(/[\s_]+/).filter((word) => !shared.includes(word)).join(' '))
 }
 
-export async function analyzeFingerprintCombos(target: WatchTarget): Promise<FingerprintComboBreakdown[]> {
+function findGaps(numbers: number[]): number[] {
+	const first = Math.min(...numbers)
+	return Array.from({ length: numbers.length > 0 ? Math.max(...numbers) - first + 1 : 0 }, (_, index) => first + index)
+		.filter((number) => !numbers.includes(number))
+}
+
+export async function analyzeFingerprintCombos(target: WatchTarget): Promise<{ fingerprintCombos: FingerprintComboBreakdown[]; missingEpisodes: MissingEpisodes[] }> {
 	const comboMap = new Map<string, { subfolder?: string; names: string[]; episodes: Set<string>; fingerprint: ReleaseFingerprint }>()
 
 	for (const relativePath of await listTargetVideoFiles(target)) {
@@ -238,21 +251,20 @@ export async function analyzeFingerprintCombos(target: WatchTarget): Promise<Fin
 		dropTitleNumbers(names).flatMap((name) => readEpisodes(name, loose)).forEach((episode) => episodes.add(episode))
 	}
 
-	return Array.from(comboMap, ([key, item]) => {
-		const numericEpisodes = Array.from(new Set(
-			Array.from(item.episodes)
-				.map((episode) => extractEpisodeNumber(episode))
-				.filter((episode): episode is number => typeof episode === 'number'),
-		)).sort((left, right) => left - right)
+	const numbersByCombo = new Map<string, number[]>()
+	// All the versions in a folder together: an episode is only missing when none of them has it.
+	const numbersByFolder = new Map<string | undefined, number[]>()
+	for (const [key, { subfolder, episodes }] of comboMap) {
+		const numbers = [...episodes].map(extractEpisodeNumber).filter((episode) => episode !== undefined)
+		numbersByCombo.set(key, numbers)
+		if (!isExtrasFolder(subfolder)) {
+			numbersByFolder.set(subfolder, [...numbersByFolder.get(subfolder) ?? [], ...numbers])
+		}
+	}
 
-		const minEpisode = numericEpisodes.length > 0 ? numericEpisodes[0]?.toString() : undefined
-		const maxEpisode = numericEpisodes.length > 0 ? numericEpisodes[numericEpisodes.length - 1]?.toString() : undefined
-		const missingEpisodes = numericEpisodes.length > 0 && !isExtrasFolder(item.subfolder)
-			? Array.from({ length: (numericEpisodes[numericEpisodes.length - 1]! - numericEpisodes[0]!) + 1 }, (_, index) => numericEpisodes[0]! + index)
-				.filter((episodeNumber) => !numericEpisodes.includes(episodeNumber))
-				.map((episodeNumber) => episodeNumber.toString())
-			: []
-
+	const fingerprintCombos = Array.from(comboMap, ([key, item]) => {
+		const numbers = numbersByCombo.get(key)!
+		const otherVersionEpisodes = findGaps(numbers).filter((episode) => numbersByFolder.get(item.subfolder)?.includes(episode))
 		return {
 			key,
 			subfolder: item.subfolder,
@@ -261,11 +273,14 @@ export async function analyzeFingerprintCombos(target: WatchTarget): Promise<Fin
 			isMultisub: item.fingerprint.isMultisub,
 			fileCount: item.names.length,
 			count: item.episodes.size,
-			minEpisode,
-			maxEpisode,
-			missingEpisodes: missingEpisodes.length > 0 ? missingEpisodes : undefined,
+			minEpisode: numbers.length > 0 ? Math.min(...numbers).toString() : undefined,
+			maxEpisode: numbers.length > 0 ? Math.max(...numbers).toString() : undefined,
+			otherVersionEpisodes: otherVersionEpisodes.length > 0 ? otherVersionEpisodes : undefined,
 		}
 	})
+	const missingEpisodes = Array.from(numbersByFolder, ([subfolder, numbers]) => ({ subfolder, episodes: findGaps(numbers) }))
+		.filter(({ episodes }) => episodes.length > 0)
+	return { fingerprintCombos, missingEpisodes }
 }
 
 export function buildTorrentVideoFiles(videoNames: string[], files: Array<{ path: string[]; length?: number }>): TorrentVideoFile[] {

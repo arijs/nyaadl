@@ -144,10 +144,10 @@ test('analyzeFingerprintCombos reports missing episode numbers for a gap in the 
 			matchCandidates: buildWatchTargetMatchCandidates(folderName, seriesKey, seriesKey, {}),
 		}
 
-		const combos = await analyzeFingerprintCombos(watchTarget)
+		const { fingerprintCombos: combos, missingEpisodes } = await analyzeFingerprintCombos(watchTarget)
 		assert.equal(combos.length, 1)
 		assert.equal(combos[0]?.count, 12)
-		assert.deepEqual(combos[0]?.missingEpisodes, ['12'])
+		assert.deepEqual(missingEpisodes, [{ subfolder: undefined, episodes: [12] }])
 		assert.equal(combos[0]?.minEpisode, '1')
 		assert.equal(combos[0]?.maxEpisode, '13')
 	} finally {
@@ -179,7 +179,7 @@ test('analyzeFingerprintCombos counts episode revisions like 04v2 as distinct en
 			matchCandidates: buildWatchTargetMatchCandidates(folderName, seriesKey, seriesKey, {}),
 		}
 
-		const combos = await analyzeFingerprintCombos(watchTarget)
+		const { fingerprintCombos: combos } = await analyzeFingerprintCombos(watchTarget)
 		assert.equal(combos.length, 1)
 		assert.equal(combos[0]?.count, 12)
 		assert.equal(combos[0]?.minEpisode, '1')
@@ -318,12 +318,13 @@ test('analyzeFingerprintCombos counts every video of the folder, whatever its na
 				await writeFile(path.join(folderPath, name), '')
 			}
 			const target: WatchTarget = { folderName: 'Gin no Saji', folderPath, seriesKey: 'gin no saji', resolution: 'unknown', normalizedKey: 'gin no saji::unknown', matchCandidates: ['gin no saji'] }
-			return (await analyzeFingerprintCombos(target)).map((combo) => [combo.fileCount, combo.count, combo.minEpisode, combo.maxEpisode, combo.missingEpisodes])
+			const { fingerprintCombos, missingEpisodes } = await analyzeFingerprintCombos(target)
+			return [...fingerprintCombos.map((combo) => [combo.fileCount, combo.count, combo.minEpisode, combo.maxEpisode]), missingEpisodes]
 		} finally {
 			await rm(folderPath, { recursive: true, force: true })
 		}
 	}
-	assert.deepEqual(await analyze(['[HorribleSubs] Gin no Saji - 01 [720p].mkv', '[Other]_Silver_Spoon_02-03_[3B873A3F].avi', 'notes.txt']), [[2, 3, '1', '3', undefined]])
+	assert.deepEqual(await analyze(['[HorribleSubs] Gin no Saji - 01 [720p].mkv', '[Other]_Silver_Spoon_02-03_[3B873A3F].avi', 'notes.txt']), [[2, 3, '1', '3'], []])
 	// "31" is in every name: it is part of the title, not episode 31.
-	assert.deepEqual(await analyze(['Ulysses 31 Pilot Edit.mp4', 'Ulysses 31 Restored - Episode 01.mp4', 'Ulysses 31 Restored - Episode 02.mp4']), [[3, 2, '1', '2', undefined]])
+	assert.deepEqual(await analyze(['Ulysses 31 Pilot Edit.mp4', 'Ulysses 31 Restored - Episode 01.mp4', 'Ulysses 31 Restored - Episode 02.mp4']), [[3, 2, '1', '2'], []])
 })

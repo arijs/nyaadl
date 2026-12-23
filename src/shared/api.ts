@@ -58,7 +58,14 @@ export interface FingerprintComboBreakdown {
 	count: number
 	minEpisode?: string
 	maxEpisode?: string
-	missingEpisodes?: string[]
+	// Episodes inside this version's range that only another version in the same folder has.
+	otherVersionEpisodes?: number[]
+}
+
+// Episodes that no version in the folder has, between the first and the last one found.
+export interface MissingEpisodes {
+	subfolder?: string
+	episodes: number[]
 }
 
 // A local video file of a watch target, with the torrent it came from when the decision history knows it.
@@ -260,6 +267,7 @@ export interface WatchTargetRow {
 	// Full path: many roots have the same folder name on different disks.
 	rootPath: string
 	fingerprintCombos?: FingerprintComboBreakdown[]
+	missingEpisodes?: MissingEpisodes[]
 }
 
 export interface WatchTargetQuery {

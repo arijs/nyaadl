@@ -7,6 +7,7 @@ import EmptyState from '../ui/EmptyState'
 import WatchTargetFileList from '../ui/WatchTargetFileList'
 import DetailsCrawlerPanel from '../ui/DetailsCrawlerPanel'
 import QbittorrentImportPanel from '../ui/QbittorrentImportPanel'
+import { formatEpisodeRanges } from '../../lib/episodeRanges'
 
 interface WatchedRootsSectionProps {
 	watchRoots: ReturnType<typeof useWatchRoots>
@@ -275,23 +276,6 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 															)}
 														</Show>
 													</p>
-													<Show when={row.fingerprintCombos?.[0]?.missingEpisodes?.length ?? 0}>
-														{(missingCount) => (
-															<div class="flex items-center gap-2 text-rose-300">
-																<span class="inline-flex h-4 w-4 items-center justify-center rounded-full border border-rose-400/50 bg-rose-400/15 text-[10px] font-bold leading-none text-rose-100">!</span>
-																<span>
-																	Missing ep {row.fingerprintCombos?.[0]?.missingEpisodes?.join(', ')}.
-																</span>
-															</div>
-														)}
-													</Show>
-													<Show when={row.fingerprintCombos?.[0]}>
-														{(combo) => (
-															<Show when={isFileListOpen(`${rowKey}|${combo().key}`)}>
-																<WatchTargetFileList folderPath={rowKey} comboKey={combo().key} />
-															</Show>
-														)}
-													</Show>
 												</div>
 											</Show>
 											<Show when={(row.fingerprintCombos?.length ?? 0) !== 1}>
@@ -302,6 +286,24 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 														<span class="text-slate-400">{' · '}{row.fingerprintCombos?.length ?? 0} groups</span>
 													</Show>
 												</div>
+											</Show>
+											<For each={row.missingEpisodes ?? []}>
+												{(missing) => (
+													<div class="mt-1 flex items-center gap-2 text-xs text-rose-300">
+														<span class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-rose-400/50 bg-rose-400/15 text-[10px] font-bold leading-none text-rose-100">!</span>
+														<span class="min-w-0 wrap-break-word">
+															<Show when={(row.fingerprintCombos?.length ?? 0) > 1 && missing.subfolder}>{(subfolder) => <span class="text-slate-400">{subfolder()}: </span>}</Show>
+															Missing ep {formatEpisodeRanges(missing.episodes)}.
+														</span>
+													</div>
+												)}
+											</For>
+											<Show when={row.fingerprintCombos?.length === 1 && row.fingerprintCombos[0]}>
+												{(combo) => (
+													<Show when={isFileListOpen(`${rowKey}|${combo().key}`)}>
+														<WatchTargetFileList folderPath={rowKey} comboKey={combo().key} />
+													</Show>
+												)}
 											</Show>
 											<Show when={isExpanded() && (row.fingerprintCombos?.length ?? 0) > 1}>
 												<div class="mt-3 space-y-2">
@@ -316,11 +318,8 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 																<div class="text-slate-400">
 																	{describeFiles(combo)}
 																</div>
-																<Show when={(combo.missingEpisodes?.length ?? 0) > 0}>
-																	<div class="mt-1 flex items-center gap-2 text-rose-300">
-																		<span class="inline-flex h-4 w-4 items-center justify-center rounded-full border border-rose-400/50 bg-rose-400/15 text-[10px] font-bold leading-none text-rose-100">!</span>
-																		<span>Missing ep {combo.missingEpisodes?.join(', ')}.</span>
-																	</div>
+																<Show when={combo.otherVersionEpisodes}>
+																	{(episodes) => <div class="text-slate-500">Ep {formatEpisodeRanges(episodes())} only in another version</div>}
 																</Show>
 																<Show when={isFileListOpen(`${rowKey}|${combo.key}`)}>
 																	<WatchTargetFileList folderPath={rowKey} comboKey={combo.key} />
