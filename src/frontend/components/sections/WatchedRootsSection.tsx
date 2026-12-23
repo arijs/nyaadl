@@ -268,6 +268,7 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 														<Show when={row.fingerprintCombos?.[0]}>
 															{(combo) => (
 																<span class="text-slate-300">
+																	<Show when={combo().subfolder}>{(subfolder) => <span class="wrap-break-word text-slate-400">{subfolder()} / </span>}</Show>
 																	{combo().source ?? 'no-source'} {combo().episodeTag ? `/ ${combo().episodeTag}` : ''} / {combo().isMultisub ? 'multisub' : 'mono'} · {describeFiles(combo())}
 																	{filesButton(`${rowKey}|${combo().key}`)}
 																</span>
@@ -298,7 +299,7 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 													<span class="text-slate-500">{row.rootPath}</span>
 													<span class="text-slate-400">{' / '}{(row.fingerprintCombos ?? []).reduce((total, combo) => total + combo.fileCount, 0)} files</span>
 													<Show when={(row.fingerprintCombos?.length ?? 0) > 1}>
-														<span class="text-slate-400">{' · '}{row.fingerprintCombos?.length ?? 0} combos</span>
+														<span class="text-slate-400">{' · '}{row.fingerprintCombos?.length ?? 0} groups</span>
 													</Show>
 												</div>
 											</Show>
@@ -307,6 +308,7 @@ export default function WatchedRootsSection(props: WatchedRootsSectionProps) {
 													<For each={row.fingerprintCombos ?? []}>
 														{(combo) => (
 															<div class="text-xs text-slate-300 bg-white/5 rounded px-2 py-1.5">
+																<Show when={combo.subfolder}><p class="wrap-break-word text-slate-100">{combo.subfolder}</p></Show>
 																<div class="font-medium">
 																	{combo.source ?? 'no-source'} {combo.episodeTag ? `/ ${combo.episodeTag}` : ''} / {combo.isMultisub ? 'multisub' : 'mono'}
 																	{filesButton(`${rowKey}|${combo.key}`)}

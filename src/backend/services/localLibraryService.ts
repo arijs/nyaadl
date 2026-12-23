@@ -105,12 +105,12 @@ export function isVideoFile(fileName: string): boolean {
 const maxSubfolderDepth = 2
 const maxLocalVideoFiles = 200
 
-// Video files under the target folder and up to two subfolder levels down (a batch lands in the
-// torrent's root folder), shallowest first, stopping at 200 files.
-async function listLocalVideoPaths(folderPath: string): Promise<string[]> {
+// Video files under the target folder and its subfolders, shallowest first. The default limits are for looking for an
+// already downloaded torrent: two levels down (a batch lands in the torrent's root folder) and 200 files.
+async function listLocalVideoPaths(folderPath: string, maxDepth = maxSubfolderDepth, maxFiles = maxLocalVideoFiles): Promise<string[]> {
 	const videoPaths: string[] = []
 	let folders = [folderPath]
-	for (let depth = 0; depth <= maxSubfolderDepth && folders.length > 0; depth++) {
+	for (let depth = 0; depth <= maxDepth && folders.length > 0; depth++) {
 		const subfolders: string[] = []
 		for (const folder of folders) {
 			for (const entry of await readdir(folder, { withFileTypes: true }).catch(() => [])) {
@@ -119,7 +119,7 @@ async function listLocalVideoPaths(folderPath: string): Promise<string[]> {
 					subfolders.push(entryPath)
 				} else if (entry.isFile() && isVideoFile(entry.name)) {
 					videoPaths.push(entryPath)
-					if (videoPaths.length >= maxLocalVideoFiles) {
+					if (videoPaths.length >= maxFiles) {
 						return videoPaths
 					}
 				}
@@ -130,10 +130,16 @@ async function listLocalVideoPaths(folderPath: string): Promise<string[]> {
 	return videoPaths
 }
 
-// Every video right inside the target folder: the folder is the target, whatever its files are called.
+// Every video of the target, as paths relative to its folder: the folder is the target, whatever its files are called.
 export async function listTargetVideoFiles(target: WatchTarget): Promise<string[]> {
-	const folderEntries = await readdir(target.folderPath, { withFileTypes: true }).catch(() => [])
-	return folderEntries.filter((entry) => entry.isFile() && isVideoFile(entry.name)).map((entry) => entry.name)
+	return (await listLocalVideoPaths(target.folderPath, Infinity, Infinity)).map((filePath) => path.relative(target.folderPath, filePath))
+}
+
+// Each subfolder is a group of its own: it is usually another season, or the extras.
+export function buildTargetFileKey(relativePath: string): string {
+	const subfolder = path.dirname(relativePath)
+	const comboKey = buildFingerprintComboKey(extractReleaseFingerprint(path.basename(relativePath)))
+	return subfolder === '.' ? comboKey : `${subfolder}|${comboKey}`
 }
 
 // Groups files released the same way (source / episode tag / multisub), e.g. "adn|none|true".
@@ -143,6 +149,7 @@ export function buildFingerprintComboKey(fingerprint: ReleaseFingerprint): strin
 
 export interface FingerprintComboBreakdown {
 	key: string
+	subfolder?: string
 	source?: string
 	episodeTag?: string
 	isMultisub: boolean
@@ -205,6 +212,8 @@ export function readEpisodes(fileName: string, loose = true): string[] {
 	return strict ? [strict] : []
 }
 
+const isExtrasFolder = (subfolder = '') => reExtraBefore.test(path.basename(subfolder))
+
 // "Ulysses 31 - Episode 01": a number that every file has belongs to the title.
 function dropTitleNumbers(names: string[]): string[] {
 	const words = names.map((name) => new Set(name.split(/[\s_]+/)))
@@ -213,18 +222,20 @@ function dropTitleNumbers(names: string[]): string[] {
 }
 
 export async function analyzeFingerprintCombos(target: WatchTarget): Promise<FingerprintComboBreakdown[]> {
-	const comboMap = new Map<string, { names: string[]; episodes: Set<string>; fingerprint: ReleaseFingerprint }>()
+	const comboMap = new Map<string, { subfolder?: string; names: string[]; episodes: Set<string>; fingerprint: ReleaseFingerprint }>()
 
-	for (const name of await listTargetVideoFiles(target)) {
-		const fingerprint = extractReleaseFingerprint(name)
-		const comboKey = buildFingerprintComboKey(fingerprint)
-		const combo = comboMap.get(comboKey) ?? { names: [], episodes: new Set<string>(), fingerprint }
+	for (const relativePath of await listTargetVideoFiles(target)) {
+		const name = path.basename(relativePath)
+		const subfolder = path.dirname(relativePath)
+		const comboKey = buildTargetFileKey(relativePath)
+		const combo = comboMap.get(comboKey) ?? { subfolder: subfolder === '.' ? undefined : subfolder, names: [], episodes: new Set<string>(), fingerprint: extractReleaseFingerprint(name) }
 		combo.names.push(name)
 		comboMap.set(comboKey, combo)
 	}
-	for (const { names, episodes } of comboMap.values()) {
-		// A lone file is usually a movie, where the number is part of the title.
-		dropTitleNumbers(names).flatMap((name) => readEpisodes(name, names.length > 1)).forEach((episode) => episodes.add(episode))
+	for (const { subfolder, names, episodes } of comboMap.values()) {
+		// A lone file is usually a movie, where the number is part of the title; in a folder of extras, it isn't an episode.
+		const loose = names.length > 1 && !isExtrasFolder(subfolder)
+		dropTitleNumbers(names).flatMap((name) => readEpisodes(name, loose)).forEach((episode) => episodes.add(episode))
 	}
 
 	return Array.from(comboMap, ([key, item]) => {
@@ -236,7 +247,7 @@ export async function analyzeFingerprintCombos(target: WatchTarget): Promise<Fin
 
 		const minEpisode = numericEpisodes.length > 0 ? numericEpisodes[0]?.toString() : undefined
 		const maxEpisode = numericEpisodes.length > 0 ? numericEpisodes[numericEpisodes.length - 1]?.toString() : undefined
-		const missingEpisodes = numericEpisodes.length > 0
+		const missingEpisodes = numericEpisodes.length > 0 && !isExtrasFolder(item.subfolder)
 			? Array.from({ length: (numericEpisodes[numericEpisodes.length - 1]! - numericEpisodes[0]!) + 1 }, (_, index) => numericEpisodes[0]! + index)
 				.filter((episodeNumber) => !numericEpisodes.includes(episodeNumber))
 				.map((episodeNumber) => episodeNumber.toString())
@@ -244,6 +255,7 @@ export async function analyzeFingerprintCombos(target: WatchTarget): Promise<Fin
 
 		return {
 			key,
+			subfolder: item.subfolder,
 			source: item.fingerprint.source,
 			episodeTag: item.fingerprint.episodeTag,
 			isMultisub: item.fingerprint.isMultisub,

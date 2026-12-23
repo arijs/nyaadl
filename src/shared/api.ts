@@ -48,6 +48,8 @@ export type TorrentHistoryListResponse = ApiEnvelope<TorrentHistoryResponse>
 
 export interface FingerprintComboBreakdown {
 	key: string
+	// Relative to the target folder; absent for the files right inside it.
+	subfolder?: string
 	source?: string
 	episodeTag?: string
 	isMultisub: boolean
@@ -61,6 +63,7 @@ export interface FingerprintComboBreakdown {
 
 // A local video file of a watch target, with the torrent it came from when the decision history knows it.
 export interface WatchTargetFile {
+	// Relative to the target folder: files in subfolders carry their path.
 	name: string
 	comboKey: string
 	episode?: string

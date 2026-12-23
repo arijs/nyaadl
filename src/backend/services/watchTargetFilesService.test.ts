@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { WatchTargetFile } from '@shared/api'
@@ -135,4 +135,51 @@ test('analyzeFingerprintCombos counts files and reads episodes from other naming
 	assert.deepEqual(await analyze(['[X]_Foo_Ep01v2_(78A9E8AC).mkv', '[X]_Foo_Ep02_(78A9E8AD).mkv']), [[2, 2, '1', '2']])
 	// A movie: the number belongs to the title.
 	assert.deepEqual(await analyze(['[X] Foo Movie 2 [BD 720p].mkv']), [[1, 0, undefined, undefined]])
+})
+
+test('videos in subfolders are listed, each subfolder as its own group, with the torrent of the file or of its folder', async () => {
+	const folderPath = await mkdtemp(path.join(os.tmpdir(), 'nyaadl-target-'))
+	const season1 = 'Season 1'
+	const season2 = path.join('Season 2', '[X] Foo S2 [BD]')
+	const names = [
+		'[X] Foo Movie [BD].mkv',
+		path.join(season1, '[X] Foo - 01 [BD].mkv'),
+		path.join(season1, '[X] Foo - 02 [BD].mkv'),
+		path.join(season2, '[X] Foo - 01 [BD].mkv'),
+		path.join(season2, '[X] Foo - 03 [BD].mkv'),
+		path.join(season2, 'Extras', '[X] Foo - 01 [BD].mkv'),
+		path.join(season2, 'Extras', '[X] Foo - 09 [BD].mkv'),
+	]
+	for (const name of names) {
+		await mkdir(path.dirname(path.join(folderPath, name)), { recursive: true })
+		await writeFile(path.join(folderPath, name), 'x')
+	}
+	const target: WatchTarget = { folderName: 'Foo', folderPath, seriesKey: 'foo', resolution: 'unknown', normalizedKey: 'foo::unknown', matchCandidates: ['foo'] }
+
+	const combos = await analyzeFingerprintCombos(target)
+	assert.deepEqual(combos.map((combo) => [combo.subfolder, combo.fileCount, combo.count, combo.missingEpisodes]), [
+		[undefined, 1, 0, undefined],
+		[season1, 2, 2, undefined],
+		[season2, 2, 2, ['2']],
+		[path.join(season2, 'Extras'), 2, 2, undefined],
+	])
+
+	const files = await listWatchTargetFiles(target, [], combos[2]!.key)
+	assert.deepEqual(files.map((file) => file.name), [names[3], names[4]])
+	assert.deepEqual((await listWatchTargetFiles(target, [])).map((file) => file.name)[0], names[0])
+
+	const batch: IndexedTorrent = { hash: 's2', contentPath: path.join(folderPath, season2), name: 'Foo S2', addedOn: 1, size: 5 }
+	const asked: string[] = []
+	const fake = lookup({
+		findByPath: (filePath) => {
+			asked.push(filePath)
+			return filePath === batch.contentPath ? batch : undefined
+		},
+		fetchLive: async (hashes) => new Map(hashes.map((hash) => [hash, { hash, name: hash, live: true, sizeBytes: 5 }])),
+	})
+	const all = await listWatchTargetFiles(target, [])
+	await attachQbittorrentTorrents(all, folderPath, fake)
+	assert.deepEqual(all.filter((file) => file.qbittorrent?.hash === 's2').map((file) => file.name).sort(), names.slice(3).sort())
+	// A torrent whose content is a folder above the target is not the target's.
+	assert.ok(asked.every((filePath) => filePath.startsWith(folderPath)))
 })

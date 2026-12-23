@@ -23,6 +23,9 @@ function formatBytes(bytes: number | undefined): string | undefined {
 	return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`
 }
 
+// The subfolder is already in the title of the list.
+const baseName = (filePath: string) => filePath.split(/[\\/]/).pop()!
+
 const formatDate = (unixSeconds: number | undefined) => (unixSeconds ? new Date(unixSeconds * 1000).toISOString().slice(0, 10) : undefined)
 
 // Fallback for files the decision history doesn't know: the torrent as qBittorrent has it.
@@ -53,7 +56,7 @@ function QbittorrentInfo(props: { torrent: QbittorrentTorrentSummary; fileName?:
 function TorrentInfo(props: { files: WatchTargetFile[] }) {
 	const file = () => props.files[0]!
 	// The name of a lone file is already on screen; a batch always shows its own.
-	const fileName = () => (props.files.length === 1 ? file().name : undefined)
+	const fileName = () => (props.files.length === 1 ? baseName(file().name) : undefined)
 	return (
 		<Show
 			when={file().torrent}
@@ -148,7 +151,7 @@ export default function WatchTargetFileList(props: WatchTargetFileListProps) {
 										<For each={group}>
 											{(file) => (
 												<p class="wrap-break-word text-xs text-slate-100">
-													{file.name}
+													{baseName(file.name)}
 													<Show when={formatBytes(file.sizeBytes)}>{(size) => <span class="ml-2 text-slate-500">{size()}</span>}</Show>
 												</p>
 											)}

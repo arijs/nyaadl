@@ -310,7 +310,7 @@ For watch targets, the UI shows:
 - total and filtered counts
 - pagination
 - each target folder name, full root path, and resolution badge
-- how many videos each release has in the folder (all of them, whatever their names) and their episodes, when the file names tell them. A file like `Ep01-03` counts as three episodes
+- how many videos each release has in the folder (all of them, whatever their names; each subfolder is counted on its own) and their episodes, when the file names tell them. A file like `Ep01-03` counts as three episodes
 - `Files`: the local files, grouped by the torrent they came from, so a batch shows its data once (decision history first, then qBittorrent; a batch is recognized by its folder)
 - `Reload torrent list`, only when some file has no known torrent. New torrents are found automatically, so it is only useful after moving or renaming torrents in qBittorrent
 - `Stop watching`, only on folders watched on their own (see below)

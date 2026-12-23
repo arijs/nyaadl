@@ -4,7 +4,7 @@ import type { QbittorrentTorrentSummary, WatchTargetFile } from '@shared/api'
 import type { DecisionRecord, WatchTarget } from '@shared/types'
 import { getDecisionInternalNames } from './decisionWorkflowService'
 import type { IndexedTorrent } from './qbittorrentIndexService'
-import { buildFingerprintComboKey, extractReleaseFingerprint, listTargetVideoFiles, readEpisodes } from './localLibraryService'
+import { buildTargetFileKey, extractReleaseFingerprint, listTargetVideoFiles, readEpisodes } from './localLibraryService'
 
 // Only video extensions: torrent titles have no extension but may contain dots ("Dr. Stone - 01").
 const stripExtension = (name: string) => name.replace(/\.(mkv|mp4|avi|m4v|mov|wmv)$/i, '')
@@ -56,7 +56,15 @@ export async function attachQbittorrentTorrents(files: WatchTargetFile[], folder
 	const pending = files.filter((file) => !file.torrent)
 	// qBittorrent knows a batch by its folder, not by its files.
 	// ponytail: a file added to a batch's folder by hand is shown as part of it; ask qBittorrent for the torrent's file list if that matters.
-	const findTorrent = (file: WatchTargetFile) => lookup.findByPath(path.join(folderPath, file.name)) ?? lookup.findByPath(folderPath)
+	const findTorrent = (file: WatchTargetFile) => {
+		for (let current = path.join(folderPath, file.name); ; current = path.dirname(current)) {
+			const torrent = lookup.findByPath(current)
+			// Never above the target folder.
+			if (torrent || current.length <= folderPath.length) {
+				return torrent
+			}
+		}
+	}
 	if (pending.some((file) => !findTorrent(file))) {
 		await lookup.checkNewTorrents().catch(fail)
 	}
@@ -82,18 +90,18 @@ export async function attachQbittorrentTorrents(files: WatchTargetFile[], folder
 
 export async function listWatchTargetFiles(target: WatchTarget, decisions: DecisionRecord[], comboKey?: string): Promise<WatchTargetFile[]> {
 	const findTorrent = buildLocalFileTorrentIndex(decisions)
-	const names = (await listTargetVideoFiles(target)).filter((name) => !comboKey || buildFingerprintComboKey(extractReleaseFingerprint(name)) === comboKey)
+	const names = (await listTargetVideoFiles(target)).filter((name) => !comboKey || buildTargetFileKey(name) === comboKey)
 	const files = await Promise.all(names.map(async (name): Promise<WatchTargetFile> => {
-		const fingerprint = extractReleaseFingerprint(name)
-		const decision = findTorrent(name)
+		const decision = findTorrent(path.basename(name))
 		const fileStat = await stat(path.join(target.folderPath, name)).catch(() => undefined)
 		return {
 			name,
-			comboKey: buildFingerprintComboKey(fingerprint),
+			comboKey: buildTargetFileKey(name),
 			episode: readEpisodes(name)[0],
 			sizeBytes: fileStat?.size,
 			torrent: decision ? { torrentId: decision.torrentId, status: decision.status, item: decision.item } : undefined,
 		}
 	}))
-	return files.sort((left, right) => episodeOrder(left) - episodeOrder(right) || left.name.localeCompare(right.name))
+	const inSubfolder = (file: WatchTargetFile) => Number(path.dirname(file.name) !== '.')
+	return files.sort((left, right) => inSubfolder(left) - inSubfolder(right) || episodeOrder(left) - episodeOrder(right) || left.name.localeCompare(right.name))
 }
