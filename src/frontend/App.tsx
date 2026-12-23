@@ -6,6 +6,7 @@ import TorrentHistorySection from './components/sections/TorrentHistorySection'
 import WatchedRootsSection from './components/sections/WatchedRootsSection'
 import BootstrapSessionLogSection from './components/sections/BootstrapSessionLogSection'
 import BootstrapDiscoverySection from './components/sections/BootstrapDiscoverySection'
+import MoveQueueSection from './components/sections/MoveQueueSection'
 import BlacklistManagerSection from './components/sections/BlacklistManagerSection'
 import ApproveDestinationModal from './components/ui/ApproveDestinationModal'
 import BlacklistConfirmModal from './components/ui/BlacklistConfirmModal'
@@ -91,6 +92,8 @@ export default function App() {
 					bootstrapWorkflow={bootstrapWorkflow}
 					torrentHistoryFilter={torrentHistoryFilter}
 				/>
+
+				<MoveQueueSection />
 
 				<BlacklistManagerSection blacklistManager={blacklistManager} />
 

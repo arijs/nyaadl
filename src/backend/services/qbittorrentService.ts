@@ -150,11 +150,14 @@ async function postTorrentAdd(form: FormData, cookieHeader?: string): Promise<Re
 	}
 }
 
-// GET a qBittorrent Web API endpoint ("/api/v2/..."), logging in once if the session is missing or expired.
-export async function getQbittorrentJson<T>(pathAndQuery: string, timeoutMs = 60_000): Promise<T> {
+// Calls a qBittorrent Web API endpoint ("/api/v2/..."), logging in once if the session is missing or expired.
+// With a body it is a form POST; without one, a GET.
+async function requestQbittorrent(pathAndQuery: string, timeoutMs: number, body?: URLSearchParams): Promise<Response> {
 	const request = async (cookie?: string) => {
 		const response = await fetch(`${qbittorrentRuntimeState.baseUrl}${pathAndQuery}`, {
+			method: body ? 'POST' : 'GET',
 			headers: cookie ? { cookie } : undefined,
+			body,
 			signal: AbortSignal.timeout(timeoutMs),
 		}).catch((error: unknown) => {
 			throw classifyNetworkError(error)
@@ -177,9 +180,18 @@ export async function getQbittorrentJson<T>(pathAndQuery: string, timeoutMs = 60
 		response = await request(sidCookie)
 	}
 	if (!response.ok) {
-		throw new QbittorrentRequestError(`qBittorrent request failed: ${response.status} ${response.statusText}`, 'http', undefined, response.status)
+		const responseText = await response.text().catch(() => '')
+		throw new QbittorrentRequestError(`qBittorrent request failed: ${response.status} ${response.statusText}${responseText ? ` - ${responseText}` : ''}`, 'http', undefined, response.status, responseText)
 	}
-	return await response.json() as T
+	return response
+}
+
+export async function getQbittorrentJson<T>(pathAndQuery: string, timeoutMs = 60_000): Promise<T> {
+	return await (await requestQbittorrent(pathAndQuery, timeoutMs)).json() as T
+}
+
+export async function postQbittorrentForm(pathAndQuery: string, fields: Record<string, string>, timeoutMs = 60_000): Promise<void> {
+	await requestQbittorrent(pathAndQuery, timeoutMs, new URLSearchParams(fields))
 }
 
 // qBittorrent answers torrents/add with 409 when it adds nothing, without saying why; look the torrent up by info hash.

@@ -19,7 +19,7 @@ import {
 const file06 = 'Q:\\2025.2 Primavera\\[Erai-raws] aiomodarkelf [480p]\\[Erai-raws] aiomodarkelf - 06 [480p ADN WEB-DL AVC AAC][MultiSub][C6EAC20A].mkv'
 
 function info(hash: string, contentPath: string, addedOn: number, fields: Partial<QbittorrentInfo> = {}): QbittorrentInfo {
-	return { hash, name: path.win32.basename(contentPath), content_path: contentPath, state: 'stalledUP', progress: 1, size: 100, added_on: addedOn, ...fields }
+	return { hash, name: path.win32.basename(contentPath), content_path: contentPath, save_path: path.win32.dirname(contentPath), state: 'stalledUP', progress: 1, size: 100, added_on: addedOn, ...fields }
 }
 
 test('the index finds a torrent by file path, ignoring case and slash direction, and follows moves', () => {

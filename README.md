@@ -380,6 +380,29 @@ Titles of ToonsHub, VARYG, denisplay, hisako, Judas, Doomdos, Yameii, AnoZu and 
 - Watch folders of these groups reduce to `[Group] <title>` (whatever follows the first `[` or `(` is ignored), and a torrent matches a folder named after either of its titles, so `[ToonsHub] Ibitte Konai Gibo to Gishi [1080p]` receives `[ToonsHub] My Stepmother and Stepsisters Arent Wicked S01E12 …`.
 - When approving into a new folder, the destination modal offers `Romaji title` and `English title` next to `From series title` / `From video filename`.
 
+### Move torrents
+
+Moves torrents to another folder through qBittorrent, which keeps seeding them, one torrent at a time. Paste a list, click `Check list` to see which torrents were found (nothing is moved), then `Add to queue`:
+
+```text
+> L:\2025.1 Inverno
+Q:\2025.1 Inverno\[Erai-raws] Foo [720p]
+Q:\2025.1 Inverno\Bar -> L:\2025.1 Inverno\[Erai-raws] Bar [720p]
+"/data/A -> B" -> "/data/new/A -> B"
+```
+
+- `> folder` is the destination of the lines below it; each source keeps its name inside it.
+- `source -> full destination` gives one source its own destination. A series folder can be renamed this way; the torrent's own file or folder cannot.
+- Any path may be in double quotes, and everything inside is literal (`""` is one quote). Paths that contain ` -> ` need them; an ambiguous line is refused.
+- A source can be a file, a batch folder, or a folder with several torrents (each one becomes a queue item). Torrents are found through the local qBittorrent index. Refused lines stay in the text box with the reason.
+- Before moving, the item fails if a file already exists in the destination, is missing in the source, or doesn't fit in the free space.
+- The end is detected from qBittorrent (`state` and `save_path`). Then the torrent state, its progress and the size of each complete file are checked. `Force recheck` also makes qBittorrent hash everything again.
+- A failure pauses the queue: `Retry` the item, or `Start` to go on without it. `Stop after this one` waits for the current item, because qBittorrent cannot cancel a move.
+- When every torrent of a source is done, the source folder is removed if it is empty; anything left in it is listed and kept.
+- The queue is saved in `data/move-queue.json` and comes back paused after a restart.
+
+Endpoints: `GET /api/moves`, `POST /api/moves/preview` and `POST /api/moves` (`{ "text": "...", "recheck": false }`), `POST /api/moves/start`, `/stop`, `/clear-finished`, `POST /api/moves/:id/retry`, `DELETE /api/moves/:id`.
+
 ### Torrent history
 
 This section is the long-term decision log.

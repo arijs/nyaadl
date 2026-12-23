@@ -4,7 +4,7 @@ import { toNodeHandler } from 'h3/node'
 import { mkdir, readFile } from 'node:fs/promises'
 import { advanceCheckpoint, determineScrapePages } from './services/checkpointService'
 import { discoverLastDownloadedCheckpointStep, recordManualDecision, recordQbittorrentRecovery } from './services/bootstrapDiscoveryService'
-import { badRequest, notFound, upstreamError } from './services/apiErrorService'
+import { badRequest, conflict, notFound, upstreamError } from './services/apiErrorService'
 import { addWatchRoot, loadAliases, removeWatchRoot, validateWatchRootPath } from './services/watchlistService'
 import { downloadTorrentFile, findDownloadedTorrentFileById } from './services/downloaderService'
 import { getQbittorrentRuntimeConfig, updateQbittorrentRuntimeConfig } from './services/qbittorrentService'
@@ -30,6 +30,7 @@ import { buildTorrentMatchResult, isTorrentBlacklisted } from './services/matchi
 import { buildWatchTargetPage } from './services/watchTargetService'
 import { attachQbittorrentTorrents, listWatchTargetFiles } from './services/watchTargetFilesService'
 import { getDetailsCrawlerStatus, startDetailsCrawler, stopDetailsCrawler } from './services/detailsCrawlerService'
+import { moveQueue } from './services/moveQueueService'
 import {
 	checkNewQbittorrentTorrents,
 	fetchLiveQbittorrentTorrents,
@@ -39,7 +40,7 @@ import {
 	initQbittorrentIndex,
 	rebuildQbittorrentIndex,
 } from './services/qbittorrentIndexService'
-import type { BlacklistAddRequest, WatchTargetFilesResponse } from '@shared/api'
+import type { BlacklistAddRequest, MoveListRequest, WatchTargetFilesResponse } from '@shared/api'
 import type { ReleaseTags } from '@shared/releaseTitle'
 import { countMatchingLocalFiles, analyzeFingerprintCombos } from './services/localLibraryService'
 import {
@@ -360,6 +361,7 @@ async function main(): Promise<void> {
 	await refreshWatchTargets()
 	hydrateDownloadedTorrents()
 	await initQbittorrentIndex()
+	await moveQueue.load()
 	// Picks up torrents added to qBittorrent while the app was closed (one sorted page, a few seconds, in the background).
 	void checkNewQbittorrentTorrents().catch(() => undefined)
 
@@ -582,6 +584,36 @@ async function main(): Promise<void> {
 		} catch (error) {
 			throw upstreamError(error)
 		}
+	})
+	app.get('/api/moves', () => ({ success: true, data: moveQueue.status }))
+	app.post('/api/moves/preview', async (event) => {
+		const body = await readBody<MoveListRequest>(event)
+		if (typeof body?.text !== 'string' || !body.text.trim()) {
+			throw badRequest('Missing the list of paths')
+		}
+		return { success: true, data: await moveQueue.preview(body.text) }
+	})
+	app.post('/api/moves', async (event) => {
+		const body = await readBody<MoveListRequest>(event)
+		if (typeof body?.text !== 'string' || !body.text.trim()) {
+			throw badRequest('Missing the list of paths')
+		}
+		return { success: true, data: await moveQueue.enqueue(body.text, body.recheck === true) }
+	})
+	app.post('/api/moves/start', () => ({ success: true, data: moveQueue.start() }))
+	app.post('/api/moves/stop', () => ({ success: true, data: moveQueue.stop() }))
+	app.post('/api/moves/clear-finished', async () => ({ success: true, data: await moveQueue.clearFinished() }))
+	app.post('/api/moves/:id/retry', async (event) => {
+		if (!await moveQueue.retry(event.context.params?.id ?? '')) {
+			throw notFound('No failed transfer with this id')
+		}
+		return { success: true, data: moveQueue.status }
+	})
+	app.delete('/api/moves/:id', async (event) => {
+		if (!await moveQueue.remove(event.context.params?.id ?? '')) {
+			throw conflict('Transfer not found, or already in progress')
+		}
+		return { success: true, data: moveQueue.status }
 	})
 	app.post('/api/watchlist/targets', async (event) => {
 		const body = await readBody<{

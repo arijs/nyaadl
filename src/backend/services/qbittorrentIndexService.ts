@@ -14,6 +14,7 @@ export interface QbittorrentInfo {
 	hash: string
 	name: string
 	content_path: string
+	save_path: string
 	comment?: string
 	state: string
 	progress: number
@@ -103,6 +104,24 @@ export function removeTorrent(index: QbittorrentIndex, hash: string): boolean {
 export function findIndexedTorrentByPath(index: QbittorrentIndex, filePath: string): IndexedTorrent | undefined {
 	const hash = index.byContentPath.get(normalizeQbittorrentPath(filePath))
 	return hash ? index.torrents.get(hash) : undefined
+}
+
+// Every torrent whose content is `folderOrFile` or lives inside it. Unlike byContentPath, this also returns
+// all the torrents that share one content path. `owners` are the torrents that contain the path instead.
+// ponytail: linear scan (~28k torrents, a few ms); a path tree if it is ever called in a loop over many paths.
+export function findIndexedTorrentsUnder(index: QbittorrentIndex, folderOrFile: string): { torrents: IndexedTorrent[]; owners: IndexedTorrent[] } {
+	const wanted = normalizeQbittorrentPath(folderOrFile).replace(/\/$/, '')
+	const torrents: IndexedTorrent[] = []
+	const owners: IndexedTorrent[] = []
+	for (const torrent of index.torrents.values()) {
+		const content = normalizeQbittorrentPath(torrent.contentPath).replace(/\/$/, '')
+		if (content === wanted || content.startsWith(`${wanted}/`)) {
+			torrents.push(torrent)
+		} else if (wanted.startsWith(`${content}/`)) {
+			owners.push(torrent)
+		}
+	}
+	return { torrents, owners }
 }
 
 export function getIndexStatus(index: QbittorrentIndex): QbittorrentIndexStatus {
@@ -236,11 +255,11 @@ export function rebuildQbittorrentIndex(): Promise<QbittorrentIndexStatus> {
 	})
 }
 
-// Adds torrents added to qBittorrent since the last check (at most every 5 minutes; skipped until the first rebuild).
-export function checkNewQbittorrentTorrents(now = Date.now()): Promise<number> {
+// Adds torrents added to qBittorrent since the last check (at most every 5 minutes unless forced; skipped until the first rebuild).
+export function checkNewQbittorrentTorrents(now = Date.now(), force = false): Promise<number> {
 	return serialized(async () => {
 		const lastCheck = index.newTorrentsCheckedAt ? Date.parse(index.newTorrentsCheckedAt) : 0
-		if (index.torrents.size === 0 || now - lastCheck < newTorrentsCheckIntervalMs) {
+		if (index.torrents.size === 0 || (!force && now - lastCheck < newTorrentsCheckIntervalMs)) {
 			return 0
 		}
 		const added = await fetchNewTorrents(index, fetchInfoPage)
@@ -250,16 +269,24 @@ export function checkNewQbittorrentTorrents(now = Date.now()): Promise<number> {
 	})
 }
 
-// Live summaries for indexed torrents, keyed by hash; fixes removed/moved torrents in the index on the way.
-export function fetchLiveQbittorrentTorrents(hashes: string[]): Promise<Map<string, QbittorrentTorrentSummary>> {
+// The hashes go in the query string, so they are asked for in chunks.
+const liveHashesPerRequest = 100
+
+// Live data for indexed torrents, keyed by hash; fixes removed/moved torrents in the index on the way.
+export function fetchLiveQbittorrentInfo(hashes: string[]): Promise<Map<string, QbittorrentInfo>> {
 	return serialized(async () => {
-		if (hashes.length === 0) {
-			return new Map()
+		const live: QbittorrentInfo[] = []
+		for (let start = 0; start < hashes.length; start += liveHashesPerRequest) {
+			live.push(...await getQbittorrentJson<QbittorrentInfo[]>(`/api/v2/torrents/info?hashes=${hashes.slice(start, start + liveHashesPerRequest).join('|')}`))
 		}
-		const live = await getQbittorrentJson<QbittorrentInfo[]>(`/api/v2/torrents/info?hashes=${hashes.join('|')}`)
 		if (applyLiveTorrents(index, hashes, live)) {
 			await saveQbittorrentIndex(index, indexFilePath)
 		}
-		return new Map(live.map((info) => [info.hash, toTorrentSummary(info)]))
+		return new Map(live.map((info) => [info.hash, info]))
 	})
+}
+
+export async function fetchLiveQbittorrentTorrents(hashes: string[]): Promise<Map<string, QbittorrentTorrentSummary>> {
+	const live = await fetchLiveQbittorrentInfo(hashes)
+	return new Map([...live].map(([hash, info]) => [hash, toTorrentSummary(info)]))
 }

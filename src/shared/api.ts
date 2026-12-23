@@ -132,6 +132,68 @@ export interface DetailsCrawlerStatus {
 	recent: DetailsCrawlerEntry[]
 }
 
+// Move queue: torrents moved to another folder by qBittorrent, one at a time, and checked when each one ends.
+export interface MovePreviewTorrent {
+	hash: string
+	name: string
+	sizeBytes: number
+	fromSavePath: string
+	toSavePath: string
+}
+
+// One line of the pasted list, already interpreted. A line with an error is never queued.
+export interface MovePreviewRow {
+	line: number
+	raw: string
+	source?: string
+	destination?: string
+	sizeBytes: number
+	torrents: MovePreviewTorrent[]
+	warnings: string[]
+	error?: string
+}
+
+export type MoveItemState = 'pending' | 'moving' | 'verifying' | 'rechecking' | 'done' | 'failed'
+
+export interface MoveQueueItem extends MovePreviewTorrent {
+	id: string
+	// Path typed by the user; every torrent found under it is one queue item.
+	source: string
+	destination: string
+	recheck: boolean
+	state: MoveItemState
+	// Progress in qBittorrent before moving; the torrent must not end below it.
+	progressBefore?: number
+	copiedFiles?: number
+	totalFiles?: number
+	copiedBytes?: number
+	recheckProgress?: number
+	// What is going on right now that isn't a failure (e.g. qBittorrent stopped answering).
+	note?: string
+	warning?: string
+	error?: string
+	startedAtUtc?: string
+	finishedAtUtc?: string
+}
+
+export interface MoveQueueStatus {
+	state: 'idle' | 'running' | 'stopping' | 'paused'
+	pauseReason?: string
+	items: MoveQueueItem[]
+}
+
+export interface MoveListRequest {
+	text?: string
+	recheck?: boolean
+}
+
+export interface MoveEnqueueResult {
+	queue: MoveQueueStatus
+	rows: MovePreviewRow[]
+	// The lines that were refused (with their "> destination" line), to be fixed and sent again.
+	remainingText: string
+}
+
 export interface WatchTargetRow {
 	target: WatchTarget
 	rootPath?: string
