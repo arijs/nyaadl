@@ -142,22 +142,22 @@ export default function BootstrapDiscoverySection(props: BootstrapDiscoverySecti
 
 	return (
 		<div class="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">
-			<div class={`flex items-center justify-between ${props.bootstrap() ? 'mb-2' : 'mb-0'}`}>
+			<div class={`flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap ${props.bootstrap() ? 'mb-2' : 'mb-0'}`}>
 				<h2 class="text-base font-semibold text-white">
 					Scraping status
 					<Show when={reviewItem()}>
 						<span class="ml-2 text-xs font-normal text-amber-300">(Item pending)</span>
 					</Show>
 				</h2>
-				<div class="ml-2 flex flex-wrap items-center gap-2">
-					<label class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200">
+				<div class="flex min-w-0 flex-wrap items-center gap-2">
+					<label class="inline-flex max-w-full items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200">
 						<span class="text-slate-300">Query</span>
 						<input
 							type="text"
 							value={props.bootstrapWorkflow.bootstrapQueryDraft()}
 							onInput={(event) => props.bootstrapWorkflow.setBootstrapQueryDraft(event.currentTarget.value)}
 							placeholder="e.g. Erai-raws -HEVC"
-							class="min-w-56 border-none bg-transparent text-xs text-slate-100 outline-none placeholder:text-slate-400"
+							class="w-56 min-w-0 border-none bg-transparent text-xs text-slate-100 outline-none placeholder:text-slate-400"
 						/>
 					</label>
 					<ActionButton

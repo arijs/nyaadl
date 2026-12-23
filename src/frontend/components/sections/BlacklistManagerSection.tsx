@@ -102,7 +102,7 @@ export default function BlacklistManagerSection(props: BlacklistManagerSectionPr
 						</select>
 					</div>
 
-					<div class="grid gap-3">
+					<div class="grid grid-cols-1 gap-3">
 						<Show when={props.blacklistManager.isLoading()}>
 							<div class="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">Loading blacklist...</div>
 						</Show>
@@ -118,8 +118,8 @@ export default function BlacklistManagerSection(props: BlacklistManagerSectionPr
 								{(item) => (
 									<div class="group max-w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2">
 										<div class="flex items-center gap-2">
-											<div class="min-w-0 flex items-center gap-2">
-												<p class="truncate text-sm font-medium text-white">{item.seriesKey}</p>
+											<div class="flex min-w-0 flex-wrap items-center gap-2">
+												<p class="max-w-full text-sm font-medium wrap-anywhere text-white sm:truncate" title={item.seriesKey}>{item.seriesKey}</p>
 												<span class="rounded-full border border-cyan-300/35 bg-cyan-300/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-cyan-100">
 													{item.resolution}
 												</span>
