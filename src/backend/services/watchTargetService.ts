@@ -6,14 +6,39 @@ function normalizeQuery(value: string | undefined): string {
 	return value?.trim().toLowerCase() ?? ''
 }
 
-export function getRootMatch(folderPath: string, roots: string[]): string | undefined {
-	return roots
-		.filter((rootPath) => folderPath.toLowerCase().startsWith(rootPath.toLowerCase()))
-		.sort((left, right) => right.length - left.length)[0]
+// Finds the deepest root that is the folder or contains it, by walking up its parents: with hundreds of roots
+// and thousands of targets, comparing each one with every root takes half a second.
+export function createRootMatcher(roots: string[]): (folderPath: string) => string | undefined {
+	const byKey = new Map(roots.map((root) => [root.toLowerCase(), root]))
+	return (folderPath) => {
+		for (let current = folderPath; ; current = path.dirname(current)) {
+			const root = byKey.get(current.toLowerCase())
+			if (root !== undefined || path.dirname(current) === current) {
+				return root
+			}
+		}
+	}
 }
 
-function toRow(target: WatchTarget, roots: string[]): WatchTargetRow {
-	const rootPath = getRootMatch(target.folderPath, roots)
+export function getRootMatch(folderPath: string, roots: string[]): string | undefined {
+	return createRootMatcher(roots)(folderPath)
+}
+
+// Watch targets directly under each root (a target that is itself a root counts for its parent).
+export function countTargetsByRoot(targets: WatchTarget[], roots: string[]): Map<string, number> {
+	const findRoot = createRootMatcher(roots)
+	const counts = new Map(roots.map((root) => [root, 0]))
+	for (const target of targets) {
+		const root = findRoot(path.dirname(target.folderPath))
+		if (root !== undefined) {
+			counts.set(root, counts.get(root)! + 1)
+		}
+	}
+	return counts
+}
+
+function toRow(target: WatchTarget, findRoot: (folderPath: string) => string | undefined): WatchTargetRow {
+	const rootPath = findRoot(target.folderPath)
 	if (!rootPath && target.standalone) {
 		const parentPath = path.dirname(target.folderPath)
 		return { target, rootName: path.basename(parentPath) || parentPath }
@@ -30,7 +55,8 @@ export function buildWatchTargetPage(targets: WatchTarget[], roots: string[], qu
 	const selectedResolution = query.resolutionFilter?.trim() ?? 'all'
 	const selectedRoot = query.rootFilter?.trim() ?? 'all'
 	const searchQuery = normalizeQuery(query.query)
-	const rows = targets.map((target) => toRow(target, roots))
+	const findRoot = createRootMatcher(roots)
+	const rows = targets.map((target) => toRow(target, findRoot))
 	const searchFiltered = rows.filter((row) => {
 		if (!searchQuery) {
 			return true

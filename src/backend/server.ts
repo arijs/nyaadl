@@ -27,7 +27,7 @@ import { buildSkippedDecisions, forgetDecisions, listDecisionTorrentIds, listPen
 import { buildTorrentHistoryPage } from './services/torrentHistoryService'
 import { buildBlacklistKey, buildBlacklistPage, parseBlacklistEntry, sanitizeBlacklistTags } from './services/blacklistService'
 import { buildTorrentMatchResult, isTorrentBlacklisted } from './services/matchingService'
-import { buildWatchTargetPage } from './services/watchTargetService'
+import { buildWatchTargetPage, countTargetsByRoot } from './services/watchTargetService'
 import { attachQbittorrentTorrents, listWatchTargetFiles } from './services/watchTargetFilesService'
 import { getDetailsCrawlerStatus, startDetailsCrawler, stopDetailsCrawler } from './services/detailsCrawlerService'
 import { moveQueue } from './services/moveQueueService'
@@ -132,13 +132,8 @@ function listFailedQbittorrentIds(): Set<string> {
 }
 
 function buildWatchRootStatusesWithCounts(): WatchRootStatus[] {
-	return watchRootStatusesState.map((status) => {
-		const watchTargetsCount = watchTargetsState.filter((target) => target.folderPath.toLowerCase().startsWith(status.path.toLowerCase())).length
-		return {
-			...status,
-			watchTargetsCount,
-		}
-	})
+	const counts = countTargetsByRoot(watchTargetsState, watchRootStatusesState.map((status) => status.path))
+	return watchRootStatusesState.map((status) => ({ ...status, watchTargetsCount: counts.get(status.path) ?? 0 }))
 }
 
 function buildStatus(): AppStatus {

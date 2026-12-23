@@ -12,7 +12,7 @@ import { findIndexedTorrentByPath, getQbittorrentIndex, normalizeQbittorrentPath
 import { decisionsState, qbittorrentAddResponsesState, watchRootsState, watchTargetsState } from './runtimeStateService'
 import { listSavedSeriesSources, readSeriesJson } from '../storage/seriesStore'
 import { listWatchTargetFiles } from './watchTargetFilesService'
-import { getRootMatch } from './watchTargetService'
+import { createRootMatcher } from './watchTargetService'
 
 const sources: DetailsCrawlerSource[] = ['nyaa', 'erai', 'mal', 'anidb']
 const stepResults: DetailsCrawlerStepResult[] = ['cached', 'fetched', 'no-link', 'no-torrent', 'skipped', 'error']
@@ -32,9 +32,10 @@ export interface CrawlTarget {
 }
 
 export function orderCrawlTargets(targets: WatchTarget[], roots: string[]): CrawlTarget[] {
+	const findRoot = createRootMatcher(roots)
 	const byRoot = new Map<string, WatchTarget[]>()
 	for (const target of targets) {
-		const root = getRootMatch(target.folderPath, roots) ?? ''
+		const root = findRoot(target.folderPath) ?? ''
 		byRoot.set(root, [...(byRoot.get(root) ?? []), target])
 	}
 	return [...byRoot.keys()]

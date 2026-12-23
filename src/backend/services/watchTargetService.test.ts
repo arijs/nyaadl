@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { test } from 'node:test'
 import type { WatchTarget } from '@shared/types'
-import { buildWatchTargetPage } from './watchTargetService.js'
+import { buildWatchTargetPage, countTargetsByRoot, getRootMatch } from './watchTargetService.js'
 
 function target(overrides: Partial<WatchTarget> & Pick<WatchTarget, 'folderName' | 'folderPath' | 'seriesKey' | 'resolution' | 'normalizedKey'>): WatchTarget {
 	return {
@@ -45,4 +45,27 @@ test('buildWatchTargetPage names the root of a standalone target after its paren
 		{ ...target({ folderName: 'Bar', folderPath: path.resolve('/Bar'), seriesKey: 'bar', resolution: '720p', normalizedKey: 'bar::720p' }), standalone: true },
 	], [])
 	assert.deepEqual(page.items.map((row) => row.rootName), ['Season', path.resolve('/')])
+})
+
+test('getRootMatch finds the deepest root and does not mistake a sibling with the same prefix for it', () => {
+	const season = path.resolve('/2022.3 Verao')
+	const drive = path.resolve('/')
+	assert.equal(getRootMatch(path.join(season, 'Foo', 'Extras'), [drive, season]), season)
+	assert.equal(getRootMatch(path.join(season.toUpperCase(), 'Foo'), [season]), season)
+	assert.equal(getRootMatch(path.resolve('/2022.3 Verao 2/Foo'), [season]), undefined)
+	assert.equal(getRootMatch(path.resolve('/2022.3 Verao 2/Foo'), [season, drive]), drive)
+})
+
+test('countTargetsByRoot counts the targets directly under each root', () => {
+	const season = path.resolve('/Season')
+	const nested = path.join(season, 'Nested')
+	const at = (folderPath: string) => target({ folderName: path.basename(folderPath), folderPath, seriesKey: 'x', resolution: '720p', normalizedKey: 'x::720p' })
+	const counts = countTargetsByRoot([
+		at(path.join(season, 'Foo')),
+		at(nested),
+		at(path.join(nested, 'Bar')),
+		at(path.resolve('/Season 2/Baz')),
+		at(path.resolve('/Alone/Qux')),
+	], [season, nested, path.resolve('/Empty')])
+	assert.deepEqual([...counts.values()], [2, 1, 0])
 })
