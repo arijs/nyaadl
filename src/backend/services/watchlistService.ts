@@ -59,33 +59,16 @@ export async function validateWatchRootPath(root: string): Promise<string> {
 	return normalizedRoot
 }
 
+// All at once: one by one, hundreds of roots take about 100 ms on every status request.
 export async function inspectWatchRoots(roots: string[]): Promise<WatchRootStatus[]> {
-	const statuses: WatchRootStatus[] = []
-	for (const root of roots) {
-		const normalizedRoot = path.resolve(root).trim()
-		if (!normalizedRoot) {
-			continue
-		}
+	return Promise.all(normalizePaths(roots).map(async (root) => {
 		try {
-			const info = await stat(normalizedRoot)
-			statuses.push({
-				path: normalizedRoot,
-				exists: true,
-				isDirectory: info.isDirectory(),
-				watchTargetsCount: 0,
-				issue: info.isDirectory() ? undefined : 'Not a directory',
-			})
+			const isDirectory = (await stat(root)).isDirectory()
+			return { path: root, exists: true, isDirectory, watchTargetsCount: 0, issue: isDirectory ? undefined : 'Not a directory' }
 		} catch {
-			statuses.push({
-				path: normalizedRoot,
-				exists: false,
-				isDirectory: false,
-				watchTargetsCount: 0,
-				issue: 'Folder does not exist',
-			})
+			return { path: root, exists: false, isDirectory: false, watchTargetsCount: 0, issue: 'Folder does not exist' }
 		}
-	}
-	return statuses
+	}))
 }
 
 export async function loadFolderConfig(): Promise<FolderConfigFile> {
