@@ -167,6 +167,23 @@ test('an episode is missing only when no version in the folder has it', async ()
 	assert.deepEqual((await analyze([...files('HIDIVE', [1, 3], 'S1'), ...files('AMZN', [1, 2, 3], 'S2')])).missing, [['S1', [2]]])
 })
 
+test('a second episode numbering in parentheses does not split the version into one group per file', async () => {
+	const folderPath = await mkdtemp(path.join(os.tmpdir(), 'nyaadl-target-'))
+	const episodes = ['01(1)', '02(2)', '03(1.5)', '04 (3)'].map((episode) => `[Orphan] Smash Hit! - ${episode} (DVD) [17586302].mkv`)
+	for (const name of [...episodes, '[Orphan] Smash Hit! 15 sec preview (DVD) [FB527156].mkv', '[Orphan] Smash Hit! 30 sec preview (DVD) [3794B080].mkv']) {
+		await writeFile(path.join(folderPath, name), 'x')
+	}
+	const target: WatchTarget = { folderName: 'Smash Hit', folderPath, seriesKey: 'smash hit', resolution: 'unknown', normalizedKey: 'smash hit::unknown', matchCandidates: ['smash hit'] }
+
+	const { fingerprintCombos, missingEpisodes } = await analyzeFingerprintCombos(target)
+	assert.deepEqual(fingerprintCombos.map((combo) => [combo.key, combo.fileCount, combo.count, combo.minEpisode, combo.maxEpisode]), [
+		['none|(dvd)|false', 4, 4, '1', '4'],
+		['none|none|false', 2, 0, undefined, undefined],
+	])
+	assert.deepEqual(missingEpisodes, [])
+	assert.deepEqual((await listWatchTargetFiles(target, [], 'none|(dvd)|false')).map((file) => file.name), episodes)
+})
+
 test('videos in subfolders are listed, each subfolder as its own group, with the torrent of the file or of its folder', async () => {
 	const folderPath = await mkdtemp(path.join(os.tmpdir(), 'nyaadl-target-'))
 	const season1 = 'Season 1'

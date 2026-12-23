@@ -303,6 +303,14 @@ test('readEpisodes reads the naming styles found in real folders, and files with
 		['[HorribleSubs] PSYCHO-PASS 2 - 03 [720p].mkv', ['03']],
 		['[Chihiro]_Aho_Girl_-_NCOP_-_11_[Blu-ray_720p_Hi10P_FLAC][E0571F7F].mkv', []],
 		['999.Ending.1.mkv', []],
+		// Trailers, previews and their durations.
+		['[ReDone] Touka Gettan 104 sec Trailer [E51F1EC5].mkv', []],
+		['[Orphan] Smash Hit! 15 sec preview (DVD) [FB527156].mkv', []],
+		['Tenchi Muyo GXP - 30 Sec Promo (DVDRip 720x480p x265 HEVC FLAC 2.0)[sxales].mkv', []],
+		['[DmonHiro] Anne Happy - Preview 1 [12A4F492].mkv', []],
+		['[Erai-raws] Kidou Senshi Gundam 00 Second Season - 01 [480p CR WEB-DL AVC AAC][MultiSub][60CF9CA7].mkv', ['01']],
+		// Two numberings: the first one is the order of the files.
+		['[Orphan] Smash Hit! - 03(1.5) (DVD) [632E4274].mkv', ['03']],
 	]
 	for (const [name, episodes] of cases) {
 		assert.deepEqual(readEpisodes(name), episodes, name)

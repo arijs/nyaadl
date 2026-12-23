@@ -136,9 +136,15 @@ export async function listTargetVideoFiles(target: WatchTarget): Promise<string[
 }
 
 // Each subfolder is a group of its own: it is usually another season, or the extras.
+// "Title - 03(1.5) (DVD)": the second number is another numbering of the episode, not a tag that sets a version apart.
+// Only for the groups on screen; the check for already downloaded torrents compares the names as they are.
+function readVersionFingerprint(fileName: string): ReleaseFingerprint {
+	return extractReleaseFingerprint(fileName.replace(/(\s-\s\d{1,4}(?:v\d+)?)\s*\(\d{1,3}(?:\.\d+)?\)/i, '$1'))
+}
+
 export function buildTargetFileKey(relativePath: string): string {
 	const subfolder = path.dirname(relativePath)
-	const comboKey = buildFingerprintComboKey(extractReleaseFingerprint(path.basename(relativePath)))
+	const comboKey = buildFingerprintComboKey(readVersionFingerprint(path.basename(relativePath)))
 	return subfolder === '.' ? comboKey : `${subfolder}|${comboKey}`
 }
 
@@ -177,7 +183,7 @@ function extractEpisodeNumber(value: string): number | undefined {
 }
 
 // Openings, specials and the like have their own numbering.
-const extra = String.raw`(?:(?:NC)?(?:OP|ED)|SP|PV|CM|Menu(?=\s?\d)|Opening|Ending|Special|Extra|Bonus|Omake|Trailer)s?\d*\b`
+const extra = String.raw`(?:(?:NC)?(?:OP|ED)|SP|PV|CM|Menu(?=\s?\d)|Opening|Ending|Special|Extra|Bonus|Omake|Trailer|Teaser|Preview|Promo)s?\d*\b`
 const reExtraBefore = new RegExp(String.raw`\b${extra}`, 'i')
 const reExtraAfter = new RegExp(String.raw`^[\s-]*${extra}`, 'i')
 // Episode in names that extractReleaseFingerprint doesn't read, from the clearest style to the vaguest.
@@ -196,12 +202,14 @@ const looseEpisodePatterns = [
 // Episodes in a video's name; a file with several ("Ep01-03", "01 & 02") gives them all. `loose` also reads the styles
 // above, which are only good for counting files on screen, not to decide whether a torrent was already downloaded.
 export function readEpisodes(fileName: string, loose = true): string[] {
-	const title = path.parse(fileName).name
+	// "Title 30 sec preview": a duration.
+	const name = path.parse(fileName).name.replace(/(?<![a-z\d.])\d+[\s_]*sec(?:onds?)?(?![a-z])/gi, '')
+	const title = name
 		.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
 		.replace(/_|\.(?!\d)|(?<!\d)\./g, ' ')
 		.replace(/\s+v\d+\s*$/i, '')
 		.trim()
-	const strict = extractReleaseFingerprint(fileName).episode
+	const strict = extractReleaseFingerprint(name).episode
 	for (const pattern of strict ? [reEpisode] : loose ? looseEpisodePatterns : []) {
 		const match = pattern.exec(title)
 		const first = match?.[1] ?? match?.[2]
@@ -241,7 +249,7 @@ export async function analyzeFingerprintCombos(target: WatchTarget): Promise<{ f
 		const name = path.basename(relativePath)
 		const subfolder = path.dirname(relativePath)
 		const comboKey = buildTargetFileKey(relativePath)
-		const combo = comboMap.get(comboKey) ?? { subfolder: subfolder === '.' ? undefined : subfolder, names: [], episodes: new Set<string>(), fingerprint: extractReleaseFingerprint(name) }
+		const combo = comboMap.get(comboKey) ?? { subfolder: subfolder === '.' ? undefined : subfolder, names: [], episodes: new Set<string>(), fingerprint: readVersionFingerprint(name) }
 		combo.names.push(name)
 		comboMap.set(comboKey, combo)
 	}
